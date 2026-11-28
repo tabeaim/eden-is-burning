@@ -118,7 +118,7 @@ interface StoreValue extends PersistedState {
   setSubscribed: (itemId: string, on: boolean) => void;
   // mutations
   addPost: (sceneId: string, characterId: string, content: string) => void;
-  updatePost: (postId: string, content: string) => void;
+  updatePost: (postId: string, content: string, characterId?: string) => void;
   deletePost: (postId: string) => void;
   // Entwürfe für Antworten: nur für die Person sichtbar, die sie geschrieben hat
   drafts: PostDraft[];
@@ -1331,14 +1331,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [subscribe],
   );
 
-  const updatePost = useCallback((postId: string, content: string) => {
+  // Text ändern – und auf Wunsch den Charakter, als der gepostet wurde
+  const updatePost = useCallback((postId: string, content: string, characterId?: string) => {
+    const patch = characterId ? { content, character_id: characterId } : { content };
     persist(
       "updatePost",
-      supabase.from("posts").update({ content }).eq("id", postId),
+      supabase.from("posts").update(patch).eq("id", postId),
     );
     setState((s) => ({
       ...s,
-      posts: s.posts.map((p) => (p.id === postId ? { ...p, content } : p)),
+      posts: s.posts.map((p) => (p.id === postId ? { ...p, ...patch } : p)),
     }));
   }, []);
 

@@ -310,6 +310,9 @@ export default function ScenePage({
                 player={player(c.player_id)}
                 term={searchTerm}
                 at={scene.inplay_date}
+                scene={scene}
+                myChars={myChars}
+                extras={extras}
               />
             </div>
           );
@@ -713,14 +716,31 @@ function PostRow({
   player,
   term,
   at,
+  scene,
+  myChars,
+  extras,
 }: {
   post: Post;
   character: Character;
   player?: ReturnType<typeof useStore>["players"][number];
   term?: string;
   at?: string; // Inplay-Datum der Szene (Alter der Charaktere zu diesem Zeitpunkt)
+  scene: Scene;
+  myChars: Character[]; // eigene Charaktere (Main Characters und Nebenfiguren)
+  extras: Character[]; // Statist*innen, die ich (noch) nicht bespiele
 }) {
-  const { addQuote, currentPlayer, isAdmin, updatePost, deletePost, canWriteAs, charactersOf, myNpcs } = useStore();
+  const {
+    addQuote,
+    currentPlayer,
+    isAdmin,
+    updatePost,
+    deletePost,
+    canWriteAs,
+    charactersOf,
+    myNpcs,
+    updateScene,
+    updateCharacter,
+  } = useStore();
   // Drehbuch-Format: der Post besteht aus Regie- und Dialogzeilen (siehe lib/script.ts)
   const script = useMemo(() => parseScript(post.content), [post.content]);
   const viewer = useScriptViewer(post.scene_id);
@@ -735,6 +755,8 @@ function PostRow({
     null,
   );
   const [editing, setEditing] = useState(false);
+  // Beim Bearbeiten wählbar: als welcher Charakter der Post erscheint
+  const [editCharId, setEditCharId] = useState(character.id);
   useProseEditor(editRef, editing);
   const [copied, setCopied] = useState(false);
   // Avatare/Signaturen ein-/ausklappen (Zustand liegt auf der Szenenseite)
@@ -830,6 +852,7 @@ function PostRow({
   function startEdit() {
     setQuoteBtn(null);
     setEditing(true);
+    setEditCharId(character.id);
     if (script) return setEditLines(script);
     setTimeout(() => {
       if (editRef.current) {
@@ -839,10 +862,28 @@ function PostRow({
     }, 0);
   }
 
+  // Auswahl beim Bearbeiten: eigene Charaktere; der bisherige bleibt immer drin
+  // (z.B. wenn Admins einen fremden Post bearbeiten)
+  const editMains = myChars.filter((c) => !c.is_npc);
+  const editOptions = editMains.some((c) => c.id === character.id) ? editMains : [character, ...editMains];
+  const editSearch = [...myChars.filter((c) => c.is_npc), ...extras].filter((c) => c.id !== character.id);
+  const editChar = [...editOptions, ...editSearch].find((c) => c.id === editCharId) ?? character;
+
   function saveEdit() {
+    const newChar = editChar.id !== character.id ? editChar : null;
+    if (newChar) {
+      // wie beim Antworten: Statist*in wird mitbespielt, neuer Charakter steigt ein
+      if (currentPlayer && tierOf(newChar) === "extra" && !(newChar.co_owner_ids ?? []).includes(currentPlayer.id)) {
+        updateCharacter(newChar.id, { co_owner_ids: [...(newChar.co_owner_ids ?? []), currentPlayer.id] });
+      }
+      if (!scene.participant_ids.includes(newChar.id)) {
+        updateScene(scene.id, { participant_ids: [...scene.participant_ids, newChar.id] });
+      }
+    }
     updatePost(
       post.id,
       script ? serializeScript(editLines) || post.content : (editRef.current?.innerHTML ?? post.content),
+      newChar?.id,
     );
     setEditing(false);
   }
@@ -861,6 +902,24 @@ function PostRow({
   const card = <SceneCharacterCard character={character} player={player} at={at} />;
   const prose = editing ? (
     <div className="flex-1 min-w-0">
+      {/* Drehbuch-Posts: die Sprecher*innen stehen an den Zeilen, daher keine Auswahl */}
+      {!script && editOptions.length + editSearch.length > 1 && (
+        <div className="mb-3">
+          <div className="text-[0.875rem] uppercase tracking-wider text-text-tertiary">Gepostet als</div>
+          <div className="mt-1">
+            <CharacterSelect
+              characters={editOptions}
+              value={editChar.id}
+              onChange={setEditCharId}
+              hint={(c) => (scene.participant_ids.includes(c.id) ? null : "steigt neu ein")}
+              search={{ placeholder: "SC oder Statist*in …", characters: editSearch }}
+            />
+          </div>
+          {editChar.id !== character.id && !scene.participant_ids.includes(editChar.id) && (
+            <div className="mt-0.5 text-[0.8125rem] text-accent">steigt neu in die Szene ein</div>
+          )}
+        </div>
+      )}
       {script ? (
         <ScriptEditor
           lines={editLines}
