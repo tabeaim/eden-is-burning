@@ -292,6 +292,7 @@ export default function PhotosPage() {
 function PasteImages({ onImages }: { onImages: (files: File[]) => void }) {
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return;
       const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
       if (!files.length) return;
       e.preventDefault();

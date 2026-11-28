@@ -6,6 +6,7 @@ import { characterImage } from "@/lib/avatar";
 import { isPaused, tierOf } from "@/lib/characters";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useImagePaste } from "@/lib/paste-image";
 import { usePathname } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { PageMetaProvider, usePageMeta } from "@/lib/page-meta";
@@ -36,6 +37,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { ready, currentPlayer, isApproved, touchPresence, saveError, clearSaveError, refresh, passwordRecovery } =
     useStore();
   const pathname = usePathname();
+  // Strg/Cmd+V fügt Bilder in den nächstgelegenen Bild-Upload ein
+  useImagePaste();
   // Schmale Fenster (unter `lg`, also auch ein halbes Bildschirmfenster): Navigation
   // als Schublade, die über die Menü-Taste aufgeht – der Inhalt bekommt die ganze Breite
   const [navOpen, setNavOpen] = useState(false);

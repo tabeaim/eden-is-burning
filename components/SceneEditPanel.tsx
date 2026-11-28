@@ -1,16 +1,13 @@
 "use client";
 
-import { useTheme } from "@/lib/theme";
-import { BannerPosition } from "./BannerPosition";
-import { bannerStyle, defaultHeader } from "@/lib/headers";
-import { useRef, useState } from "react";
+import { SceneHeaderField } from "./SceneHeaderField";
+import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { PHONE_AREA, PHONE_LOCATION } from "@/lib/phone";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Toggle } from "@/components/Toggle";
 import { LocationField, locationComplete } from "@/components/LocationField";
-import { IMAGE_SIZES, uploadImage } from "@/lib/images";
 import { Icon } from "@/components/Icon";
 import { CharacterPicker } from "@/components/CharacterPicker";
 import { AuNameField, auNames } from "@/components/AuNameField";
@@ -43,9 +40,7 @@ export function SceneEditPanel({
     posts,
     currentPlayer,
     charactersOf,
-    appSettings,
   } = useStore();
-  const { theme } = useTheme();
   const router = useRouter();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const postCount = posts.filter((p) => p.scene_id === scene.id).length;
@@ -66,18 +61,11 @@ export function SceneEditPanel({
   const [headerUrl, setHeaderUrl] = useState(scene.header_url ?? "");
   const [script, setScript] = useState(scene.format === "script");
   const [selected, setSelected] = useState<string[]>(scene.participant_ids);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const myChars = currentPlayer ? charactersOf(currentPlayer.id) : [];
   const myCharIds = new Set(myChars.map((c) => c.id));
   const valid =
     title.trim() && (phone || locationComplete(area)) && date && selected.length > 0;
-
-  async function onHeaderFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setHeaderUrl(await uploadImage(file, "scenes", IMAGE_SIZES.banner));
-  }
 
   function save() {
     if (!valid) return;
@@ -112,42 +100,7 @@ export function SceneEditPanel({
         Szene bearbeiten
       </div>
 
-      {/* Szenen-Header */}
-      <div>
-        <div className="flex items-center justify-between text-[0.875rem] text-text-secondary mb-1">
-          <span>Szenen-Header</span>
-          {headerUrl && (
-            <button
-              type="button"
-              onClick={() => setHeaderUrl("")}
-              className="text-[0.8125rem] text-text-tertiary hover:text-text-primary"
-            >
-              Entfernen
-            </button>
-          )}
-        </div>
-        <div
-          className="relative h-28 w-full rounded-md overflow-hidden border border-border-subtle bg-cover"
-          style={bannerStyle(headerUrl || defaultHeader(appSettings, "szenen", theme))}
-        >
-          <div className="absolute inset-0 bg-gradient-to-t from-bg-primary/70 to-transparent" />
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="on-dark absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-md bg-black/50 hover:bg-black/70 border border-border-subtle px-2.5 py-1.5 text-[0.8125rem] text-text-primary"
-          >
-            <Icon name="upload" size={14} /> Bild hochladen
-          </button>
-        </div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          onChange={onHeaderFile}
-          className="hidden"
-        />
-        {headerUrl && <BannerPosition url={headerUrl} onChange={setHeaderUrl} />}
-      </div>
+      <SceneHeaderField value={headerUrl} onChange={setHeaderUrl} />
 
       <label className="text-[0.875rem] text-text-secondary">
         Titel <Req />

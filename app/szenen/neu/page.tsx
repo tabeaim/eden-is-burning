@@ -2,7 +2,6 @@
 
 import { ScriptEditor } from "@/components/Script";
 import { serializeScript, type ScriptLine } from "@/lib/script";
-import { useTheme } from "@/lib/theme";
 import { RichEditor } from "@/components/RichEditor";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,7 +11,7 @@ import { Toggle } from "@/components/Toggle";
 import { LocationField, locationComplete } from "@/components/LocationField";
 import { PageHeader } from "@/components/PageHeader";
 import { CharacterPicker } from "@/components/CharacterPicker";
-import { bannerStyle, defaultHeader } from "@/lib/headers";
+import { SceneHeaderField } from "@/components/SceneHeaderField";
 import { AuNameField, auNames } from "@/components/AuNameField";
 import { DatePicker } from "@/components/DatePicker";
 import { PHONE_AREA, PHONE_LOCATION, phoneSceneTitle } from "@/lib/phone";
@@ -37,9 +36,7 @@ export default function NewScenePage() {
     currentPlayer,
     charactersOf,
     myNpcs,
-    appSettings,
   } = useStore();
-  const { theme } = useTheme();
   // Telefonat statt Ort: keine Gegend/kein Ort nötig – die Szene spielt „am Telefon"
   const [phone, setPhone] = useState(false);
 
@@ -55,6 +52,7 @@ export default function NewScenePage() {
   const [au, setAu] = useState(false);
   const [auName, setAuName] = useState("");
   const [summary, setSummary] = useState("");
+  const [headerUrl, setHeaderUrl] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   // Ohne eigenen Titel heißt ein Telefonat „A & B on the phone"
   const phoneTitle = phoneSceneTitle(
@@ -113,6 +111,7 @@ export default function NewScenePage() {
       ...(au && auName.trim() ? { au_name: auName.trim() } : {}),
       participant_ids: selected,
       summary: summary.trim() || null,
+      ...(headerUrl ? { header_url: headerUrl } : {}),
       ...(asDraft ? { draft: true } : {}),
       // nur mitschicken, wenn gewählt – die Spalte kommt mit schema-scene-format.sql
       ...(script ? { format: "script" as const } : {}),
@@ -130,18 +129,7 @@ export default function NewScenePage() {
       <PageHeader title="Neue Szene"  subtitle={subtitle} width="max-w-6xl" />
 
       <form onSubmit={submit} className="flex flex-col gap-5 max-w-2xl">
-        <div>
-          <div className="flex items-center justify-between text-[0.875rem] text-text-secondary mb-1">
-            <span>Szenen-Header</span>
-            <span className="text-[0.875rem] text-text-tertiary">Vorschau · nach Erstellen editierbar</span>
-          </div>
-          <div
-            className="relative h-24 w-full rounded-md overflow-hidden border border-border-subtle bg-cover opacity-90"
-            style={bannerStyle(defaultHeader(appSettings, "szenen", theme))}
-          >
-            <div className="absolute inset-0 bg-gradient-to-t from-bg-primary/70 to-transparent" />
-          </div>
-        </div>
+        <SceneHeaderField value={headerUrl} onChange={setHeaderUrl} />
 
         <label className="text-[0.875rem] text-text-secondary">
           Titel {phone ? <span className="text-text-tertiary">(optional)</span> : <Req />}
