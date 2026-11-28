@@ -4,9 +4,8 @@
 // Wert aus dem normalen Profil.
 //
 // Reihenfolge: Szenen-Version vor AU-Version vor normalem Profil. Szenen-Versionen
-// gibt es nur in Szenen, die sie erlauben (`scene.versions`, Schalter beim Anlegen
-// und in den Szenen-Einstellungen). Plots haben keine eigene Ebene – sie bekommen
-// die Version über das AU ihrer Szenen.
+// sind in jeder Szene erlaubt (in den Szenen-Einstellungen). Plots haben keine
+// eigene Ebene – sie bekommen die Version über das AU ihrer Szenen.
 import type { Character, CharacterVersion, Scene } from "./types";
 import { escapeHtml } from "./format";
 
@@ -20,15 +19,14 @@ export function isEmptyVersion(v: CharacterVersion | null | undefined): boolean 
 }
 
 // Version, die in dieser Szene gilt (Szene schlägt AU), oder null
-export function versionFor(c: Character, scene: Pick<Scene, "id" | "au" | "au_name" | "versions"> | null | undefined): {
+export function versionFor(c: Character, scene: Pick<Scene, "id" | "au" | "au_name"> | null | undefined): {
   version: CharacterVersion;
   kind: "scene" | "au";
   label: string;
 } | null {
   const vs = c.profile?.versions;
   if (!vs || !scene) return null;
-  // Szenen-Versionen gelten nur, solange die Szene sie erlaubt
-  const sv = scene.versions ? vs.scene?.[scene.id] : undefined;
+  const sv = vs.scene?.[scene.id];
   const av = scene.au && scene.au_name ? vs.au?.[scene.au_name] : undefined;
   if (isEmptyVersion(sv) && isEmptyVersion(av)) return null;
   // Szene ergänzt das AU: Felder der Szene gewinnen, der Rest kommt aus dem AU
@@ -67,7 +65,7 @@ export function applyVersion(c: Character, v: CharacterVersion, label?: string):
 }
 
 // Der Charakter, wie er in dieser Szene auftritt
-export function characterIn(c: Character, scene: Pick<Scene, "id" | "au" | "au_name" | "versions"> | null | undefined): Character {
+export function characterIn(c: Character, scene: Pick<Scene, "id" | "au" | "au_name"> | null | undefined): Character {
   const found = versionFor(c, scene);
   return found ? applyVersion(c, found.version, found.label) : c;
 }
