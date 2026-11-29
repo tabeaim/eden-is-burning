@@ -39,6 +39,7 @@ type IconName =
   | "pause"
   | "play"
   | "chevron-right"
+  | "close"
   | "phone"
   | "home"
   | "volume"
@@ -145,6 +146,7 @@ const paths: Record<IconName, React.ReactNode> = {
     <path d="M4 5h16v11H9l-4 3v-3H4V5Z" />
   ),
   "arrow-right": <path d="M4 12h15m-6-6 6 6-6 6" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
   "chevron-right": <path d="m9 6 6 6-6 6" />,
   phone: (
     <>

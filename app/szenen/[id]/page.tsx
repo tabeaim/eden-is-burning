@@ -5,13 +5,14 @@ import { cleanCopy } from "@/lib/cleanCopy";
 import { isScript, parseScript, scriptPlain, serializeScript, type ScriptLine } from "@/lib/script";
 import { useOpenPlace } from "@/components/LocationCategoryPicker";
 import { useMyPhone } from "@/components/phone/PhoneFrame";
-import { use, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { use, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStore, whoseTurn } from "@/lib/store";
 import { areaName } from "@/lib/world";
 import { escapeHtml, formatDateTime, formatInplayDate, formatInplayDateShort, renderPost } from "@/lib/format";
-import { postHtml } from "@/lib/html";
+import { countHits, highlightTerm } from "@/lib/highlight";
+import { postHtml, signatureHtml } from "@/lib/html";
 import { copyRich, useProseEditor } from "@/lib/editor";
 import { FormatBar } from "@/components/RichEditor";
 import { useSetPageMeta } from "@/lib/page-meta";
@@ -38,24 +39,17 @@ function focusReplyEditor() {
   setTimeout(() => document.getElementById("reply-editor")?.focus(), 350);
 }
 
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-// Markiert Vorkommen von `term` im gerenderten Post-HTML mit <mark class="search-hit">,
-// ohne dabei in HTML-Tags hineinzuschreiben.
-function highlightTerm(html: string, term: string): string {
-  const t = term.trim();
-  if (!t) return html;
-  const re = new RegExp(`(${escapeRegExp(t)})`, "gi");
-  return html
-    .split(/(<[^>]+>)/g)
-    .map((seg) =>
-      seg.startsWith("<")
-        ? seg
-        : seg.replace(re, '<mark class="search-hit">$1</mark>'),
-    )
-    .join("");
+// Text eines Posts als HTML, in dem die Suche zählt – dieselbe Aufbereitung wie
+// in der Anzeige. Je Post nur einmal berechnet.
+const searchCache = new WeakMap<Post, string[]>();
+function searchableHtml(post: Post): string[] {
+  let parts = searchCache.get(post);
+  if (!parts) {
+    const script = parseScript(post.content);
+    parts = script ? script.map((l) => signatureHtml(l.text)) : [postHtml(post.content)];
+    searchCache.set(post, parts);
+  }
+  return parts;
 }
 
 // Feste Seitengröße: 10 Posts pro Seite.
@@ -81,6 +75,16 @@ function pageList(current: number, count: number): (number | null)[] {
   return out;
 }
 
+// Suche in der Szene: Begriff, Treffer aller Seiten und der gerade angesprungene
+type SceneSearch = {
+  term: string;
+  setTerm: (term: string) => void;
+  count: number;
+  index: number; // -1 = noch keiner angesprungen
+  go: (dir: 1 | -1) => void;
+  close: () => void;
+};
+
 export default function ScenePage({
   params,
 }: {
@@ -90,7 +94,12 @@ export default function ScenePage({
   const store = useStore();
   const { scenes, character, player, postsOf, currentPlayer, charactersOf } =
     store;
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  // Markiert wird leicht verzögert, damit das Tippen in langen Szenen flüssig bleibt
+  const searchTerm = useDeferredValue(searchInput);
+  // aktueller Treffer: der n-te im Post; `jump` zählt die Sprünge (zum Hinscrollen)
+  const [currentHit, setCurrentHit] = useState<{ postId: string; n: number } | null>(null);
+  const [jump, setJump] = useState(0);
   const [page, setPage] = useState(0);
   const postsTop = useRef<HTMLDivElement>(null);
   // Seitenwechsel: an den Anfang der neuen Seite springen (sonst bliebe man unten)
@@ -182,13 +191,15 @@ export default function ScenePage({
     if (!scene || postsLoading) return;
     store.markSceneSeen(scene.id);
     const params = new URLSearchParams(window.location.search);
-    setSearchTerm(params.get("q") ?? "");
+    const q = params.get("q");
+    if (q !== null) setSearchInput(q);
     const hash = window.location.hash;
     if (hash.startsWith("#post-")) {
       const anchorId = hash.slice(1); // "post-<id>"
       const postId = anchorId.replace(/^post-/, "");
       // Zielpost kann auf einer anderen Seite liegen -> dorthin blättern
       const pgs = paginate(postsOf(scene.id));
+      if (q !== null) setCurrentHit({ postId, n: 0 });
       const pIdx = pgs.findIndex((pg) => pg.some((p) => p.id === postId));
       if (pIdx >= 0) setPage(pIdx);
       setTimeout(() => {
@@ -210,6 +221,57 @@ export default function ScenePage({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene?.id, posts.length, postsLoading]);
+
+  const hits = useMemo(
+    () =>
+      searchTerm.trim() && !postsLoading
+        ? posts.flatMap((p) => {
+            const n = searchableHtml(p).reduce((sum, html) => sum + countHits(html, searchTerm), 0);
+            return Array.from({ length: n }, (_, i) => ({ postId: p.id, n: i }));
+          })
+        : [],
+    [posts, searchTerm, postsLoading],
+  );
+  const hitIndex = currentHit
+    ? hits.findIndex((h) => h.postId === currentHit.postId && h.n === currentHit.n)
+    : -1;
+  // aktuellen Treffer umranden (auch nach dem Blättern)
+  useEffect(() => {
+    const marks = currentHit
+      ? document.getElementById(`post-${currentHit.postId}`)?.querySelectorAll("mark.search-hit")
+      : undefined;
+    const el = marks?.[currentHit?.n ?? 0];
+    document.querySelectorAll("mark.search-hit-current").forEach((m) => m.classList.remove("search-hit-current"));
+    el?.classList.add("search-hit-current");
+  }, [currentHit, hits, page]);
+  useEffect(() => {
+    if (jump) document.querySelector("mark.search-hit-current")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [jump]);
+
+  // Die Adresse trägt die Suche aus der Übersicht (?q=…#post-…): sobald hier neu
+  // gesucht oder geschlossen wird, fällt beides weg
+  function changeSearch(term: string) {
+    setSearchInput(term);
+    setCurrentHit(null);
+    if (new URLSearchParams(window.location.search).has("q")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }
+  const search: SceneSearch = {
+    term: searchInput,
+    setTerm: changeSearch,
+    count: hits.length,
+    index: hitIndex,
+    go: (dir) => {
+      if (hits.length === 0) return;
+      const next = hitIndex < 0 ? (dir > 0 ? 0 : hits.length - 1) : (hitIndex + dir + hits.length) % hits.length;
+      const hit = hits[next];
+      setPage(Math.floor(posts.findIndex((p) => p.id === hit.postId) / POSTS_PER_PAGE));
+      setCurrentHit(hit);
+      setJump((j) => j + 1);
+    },
+    close: () => changeSearch(""),
+  };
 
   if (!scene) {
     return (
@@ -284,6 +346,7 @@ export default function ScenePage({
         onPassTurn={passTurn}
         closing={closing}
         setClosing={setClosing}
+        search={search}
       />
 
       {/* Trennlinie zur Seite */}
@@ -291,7 +354,7 @@ export default function ScenePage({
 
 
       {/* Trefferleiste der Post-Text-Suche */}
-      {searchTerm && <PostSearchBar term={searchTerm} />}
+      {searchInput.trim() && <PostSearchBar search={search} />}
 
       {/* Posts (Ping-Pong), getrennt durch eine Akzentlinie */}
       <div ref={postsTop} className="flex scroll-mt-24 flex-col">
@@ -438,6 +501,7 @@ function SceneHeader({
   onPassTurn,
   closing,
   setClosing,
+  search,
 }: {
   scene: Scene;
   activeCharId: string | null;
@@ -448,6 +512,7 @@ function SceneHeader({
   onPassTurn: () => void;
   closing: boolean;
   setClosing: (v: boolean) => void;
+  search: SceneSearch;
 }) {
   const { updateScene, locationsOf, isAdmin, isSubscribed, setSubscribed, currentPlayer, charactersOf } = useStore();
   const character = useCharacterIn(scene);
@@ -616,7 +681,10 @@ function SceneHeader({
         })}
         </div>
 
-        {actions && <div className="ml-auto max-md:hidden md:shrink-0">{actions}</div>}
+        <div className="ml-auto flex flex-col items-end gap-2 max-md:hidden md:shrink-0">
+          {actions}
+          <SceneSearchField search={search} />
+        </div>
       </div>
 
       {/* Ort als Bubble · Datum, Tageszeit (+ AU) */}
@@ -649,8 +717,11 @@ function SceneHeader({
         )}
       </div>
 
-      {/* Am Handy: Buttons unter Ort und Datum */}
-      {actions && <div className="mt-3 md:hidden">{actions}</div>}
+      {/* Am Handy: Buttons und Suchfeld unter Ort und Datum */}
+      <div className="mt-3 flex flex-col gap-2 md:hidden">
+        {actions}
+        <SceneSearchField search={search} />
+      </div>
 
       {/* Beschreibungssatz */}
       {scene.summary && (
@@ -660,52 +731,52 @@ function SceneHeader({
   );
 }
 
-// Trefferleiste der Post-Text-Suche: zählt Vorkommen und springt zwischen ihnen.
-function PostSearchBar({ term }: { term: string }) {
-  const [idx, setIdx] = useState(0);
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    const marks = document.querySelectorAll<HTMLElement>("mark.search-hit");
-    setCount(marks.length);
-    setIdx(0);
-    marks.forEach((m, i) => m.classList.toggle("search-hit-current", i === 0));
-  }, [term]);
-
-  function go(dir: number) {
-    const marks = Array.from(
-      document.querySelectorAll<HTMLElement>("mark.search-hit"),
-    );
-    if (marks.length === 0) return;
-    const next = (idx + dir + marks.length) % marks.length;
-    marks.forEach((m, i) => m.classList.toggle("search-hit-current", i === next));
-    marks[next].scrollIntoView({ behavior: "smooth", block: "center" });
-    setIdx(next);
-  }
-
-  if (!term.trim() || count === 0) return null;
+// Suchfeld im Szenenkopf: durchsucht alle Posts der Szene (auch andere Seiten).
+// Enter springt zum nächsten Treffer, Umschalt+Enter zum vorherigen, Esc schließt.
+function SceneSearchField({ search }: { search: SceneSearch }) {
   return (
-    <div className="sticky top-2 z-10 mb-4 flex w-fit items-center gap-3 rounded-full border border-border-subtle bg-bg-surface-2 px-3 py-1.5 text-[0.8125rem] text-text-secondary shadow-lg">
-      <span className="text-text-primary">{term}</span>
-      <span>
-        {idx + 1}/{count}
+    <div className="relative w-full md:w-48">
+      <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-tertiary">
+        <Icon name="search" size={14} />
       </span>
-      <button
-        onClick={() => go(-1)}
-        title="Vorheriger Treffer"
-        className="hover:text-accent"
-      >
-        <span className="rotate-180 inline-flex">
+      <input
+        value={search.term}
+        onChange={(e) => search.setTerm(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) search.go(e.shiftKey ? -1 : 1);
+          else if (e.key === "Escape") search.close();
+        }}
+        placeholder="In der Szene suchen…"
+        aria-label="In der Szene suchen"
+        className="w-full rounded-md border border-border-subtle bg-bg-primary py-1.5 pl-8 pr-3 text-[16px] text-text-primary outline-none focus:border-white/20 sm:text-[0.8125rem]"
+      />
+    </div>
+  );
+}
+
+// Trefferleiste: zählt die Treffer der ganzen Szene und springt zwischen ihnen.
+function PostSearchBar({ search }: { search: SceneSearch }) {
+  const none = search.count === 0;
+  const btn = "flex h-6 w-6 items-center justify-center rounded-full hover:text-accent disabled:opacity-40";
+  return (
+    <div className="sticky top-2 z-10 mb-4 flex w-fit max-w-full items-center gap-2 rounded-full border border-border-subtle bg-bg-surface-2 py-1 pl-3 pr-1.5 text-[0.8125rem] leading-6 text-text-secondary shadow-lg">
+      <span className="min-w-0 truncate text-text-primary">{search.term.trim()}</span>
+      <span className="shrink-0 tabular-nums">
+        {none ? "keine Treffer" : `${search.index + 1}/${search.count}`}
+      </span>
+      <span className="flex shrink-0 items-center">
+        <button disabled={none} onClick={() => search.go(-1)} title="Vorheriger Treffer" aria-label="Vorheriger Treffer" className={btn}>
+          <span className="inline-flex rotate-180">
+            <Icon name="arrow-right" size={14} />
+          </span>
+        </button>
+        <button disabled={none} onClick={() => search.go(1)} title="Nächster Treffer" aria-label="Nächster Treffer" className={btn}>
           <Icon name="arrow-right" size={14} />
-        </span>
-      </button>
-      <button
-        onClick={() => go(1)}
-        title="Nächster Treffer"
-        className="hover:text-accent"
-      >
-        <Icon name="arrow-right" size={14} />
-      </button>
+        </button>
+        <button onClick={search.close} title="Suche schließen" aria-label="Suche schließen" className={btn}>
+          <Icon name="close" size={14} />
+        </button>
+      </span>
     </div>
   );
 }
@@ -963,7 +1034,7 @@ function PostRow({
     >
       {script ? (
         <div ref={proseRef}>
-          <ScriptView lines={script} viewer={viewer} />
+          <ScriptView lines={script} viewer={viewer} term={term} />
         </div>
       ) : (
         <div

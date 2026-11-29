@@ -204,7 +204,8 @@ html[data-theme="light"] {
 }
 html[data-theme="light"] .text-accent,
 html[data-theme="light"] .hover\:text-accent:hover,
-html[data-theme="light"] .prose-serif mark {
+html[data-theme="light"] .prose-serif mark,
+html[data-theme="light"] mark.search-hit {
   color: var(--accent-ink);
 }
 html[data-theme="light"] ::-webkit-scrollbar-thumb {
@@ -426,8 +427,9 @@ html:not([data-theme="light"]) .page-title {
   border-radius: 2px;
 }
 
-/* Markierte Zitat-Stelle in Prosa */
-.prose-serif mark {
+/* Markierte Zitat-Stelle in Prosa, Suchtreffer */
+.prose-serif mark,
+mark.search-hit {
   background: var(--accent-soft);
   color: var(--accent);
   padding: 0 2px;

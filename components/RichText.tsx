@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { highlightTerm } from "@/lib/highlight";
 import { signatureHtml } from "@/lib/html";
 
 // Frei geschriebener Profiltext (Kurzbeschreibung, About, Zitat, Timeline …):
@@ -13,12 +14,14 @@ export function RichText({
   html,
   className = "",
   inline = false,
+  term = "",
 }: {
   html: string;
   className?: string;
   inline?: boolean; // als <span> im Fließtext (z. B. Zitat hinter dem Anführungszeichen)
+  term?: string; // Suchbegriff, der im Text markiert wird
 }) {
-  const inner = useMemo(() => ({ __html: signatureHtml(html) }), [html]);
+  const inner = useMemo(() => ({ __html: highlightTerm(signatureHtml(html), term) }), [html, term]);
   const Tag = inline ? "span" : "div";
   return (
     <Tag
