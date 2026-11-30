@@ -15,7 +15,7 @@ import {
   zodiacOf,
 } from "@/lib/characters";
 import { AREA_ORDER, areaName } from "@/lib/world";
-import { capFirst } from "@/lib/format";
+import { capFirst, formatInplayDateShort } from "@/lib/format";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
 import { useCurrentAge } from "@/lib/use-age";
@@ -138,7 +138,17 @@ export function ProfileFacts({ c, merged = false }: { c: Character; merged?: boo
       "identity.",
       [
         ["Name", shown(c, "full_name", c.full_name) ?? c.name],
-        ["Age", shown(c, "age", age != null ? `${age}` : null)],
+        // Alter, dahinter das Geburtsdatum (Altbestand ohne Geburtsdatum: nur die Zahl)
+        [
+          "Age",
+          shown(
+            c,
+            "age",
+            [age != null ? `${age}` : null, p.birthdate ? formatInplayDateShort(p.birthdate) : null]
+              .filter(Boolean)
+              .join(" · "),
+          ),
+        ],
         ["Zodiac", shown(c, "age", zodiacOf(p.birthdate)?.en)],
         ["Gender", shown(c, "gender", p.gender)],
         ["Role", tier === "main" ? null : TIER_NAMES[tier]],

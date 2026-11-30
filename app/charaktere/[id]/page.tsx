@@ -731,17 +731,20 @@ function RelationRow({
       {/* Name + Faktenzeile (bricht bei Bedarf um), rechts die Buttons */}
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <Link
-            href={`/charaktere/${rc.id}`}
-            className="text-[0.875rem] font-medium text-text-primary hover:text-accent"
-          >
-            {rc.name}
-            {rc.is_npc && (
-              <span className="ml-1.5 text-[0.6875rem] uppercase tracking-wider text-text-tertiary">
-                {tierLabel(rc)}
-              </span>
-            )}
-          </Link>
+          {/* eigene Zeile, damit der Szenen-Link auch ohne Fakten darunter steht */}
+          <div>
+            <Link
+              href={`/charaktere/${rc.id}`}
+              className="text-[0.875rem] font-medium text-text-primary hover:text-accent"
+            >
+              {rc.name}
+              {rc.is_npc && (
+                <span className="ml-1.5 text-[0.6875rem] uppercase tracking-wider text-text-tertiary">
+                  {tierLabel(rc)}
+                </span>
+              )}
+            </Link>
+          </div>
           {facts && <div className="text-[0.8125rem] text-text-tertiary">{facts}</div>}
           {/* gemeinsame Szenen der beiden in der Szenen-Übersicht */}
           <Link
