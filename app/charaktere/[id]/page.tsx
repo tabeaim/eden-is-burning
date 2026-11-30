@@ -59,8 +59,10 @@ const btnPrimary =
 const btnQuiet = "text-[0.8125rem] text-text-tertiary hover:text-text-primary px-2";
 // Raster des Profils (siehe DESIGN.md → Profil-Raster) – überall dieselben, damit
 // die Reiter gleich aufgebaut sind:
-// schmale Textspalte + breitere Inhaltsspalte (General: Beschreibung | Facts)
-const SPLIT = "grid items-start gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]";
+// zwei gleiche Spalten (General ohne Banner: Beschreibung | Facts) – Spalten und
+// Abstand wie in den Reitern darunter (Looks, Character), damit die Boxen links
+// und rechts auf einer Linie abschließen
+const SPLIT = "grid grid-cols-1 items-start gap-x-5 gap-y-6 lg:grid-cols-2";
 // General mit Hochkant-Banner (optional, Profil bearbeiten; Breite des früheren
 // Profil-Banners: 250 px breit) | Beschreibung | alle Facts in einem schmalen Kasten.
 // Der Banner streckt sich auf die Höhe der Zeile, also des Facts-Kastens (bzw. der
@@ -69,8 +71,8 @@ const SPLIT_BANNER =
   "grid items-start gap-x-8 gap-y-6 md:grid-cols-[250px_minmax(0,1fr)] lg:grid-cols-[250px_minmax(0,1fr)_minmax(0,24rem)]";
 // Karten-Listen in zwei Spalten (Scenes, Relations)
 const CARDS = "grid items-start gap-3 lg:grid-cols-2";
-// kleine Boxen nebeneinander (Facts-Gruppen)
-const BOXES = "grid grid-cols-1 gap-5 sm:grid-cols-2";
+// Boxen untereinander, jede füllt die Spalte (Facts-Gruppen)
+const BOXES = "flex flex-col gap-5";
 const field =
   "w-full bg-bg-primary border border-border-subtle rounded-md px-3 py-2 text-[0.875rem] text-text-primary outline-none focus:border-white/20";
 
@@ -243,7 +245,7 @@ export default function CharacterPage({
             )}
           </section>
           {/* Facts (Looks stehen im Reiter „Looks"): neben dem Banner ein schmaler,
-              langer Kasten, sonst je Gruppe eine Box */}
+              langer Kasten, sonst je Gruppe eine Box über die ganze Spalte */}
           {sideBanner ? (
             <ProfileFacts c={c} merged />
           ) : (

@@ -244,14 +244,15 @@ Beim Bearbeiten bleibt der Ortsname freiwillig (Altbestand/Migration).
   oder die Gegend gibt (Gegend → `/orte?area=…`).
 - **Profil-Raster** (Konstanten oben in `app/charaktere/[id]/page.tsx`; neue
   Reiter nutzen eines davon, statt eigene Spalten und Abstände zu erfinden):
-  `SPLIT` – schmale Textspalte + breitere Inhaltsspalte im Verhältnis 2:3,
-  `gap-x-10 gap-y-6` (General: Beschreibung | Facts);
+  `SPLIT` – zwei gleiche Spalten, `gap-x-5 gap-y-6` (General ohne Banner:
+  Beschreibung | Facts) – wie in den Reitern darunter (Looks, Character), damit
+  die Boxen links und rechts auf einer Linie abschließen;
   `SPLIT_BANNER` – General mit optionalem Hochkant-Banner (`profile.side_banner_url`,
   in „Profil bearbeiten“ → Zitat & Banner): Banner 250 px breit, auf Zeilenhöhe
   gestreckt (= Facts-Kasten, mindestens 28rem), auf dem Handy ausgeblendet | Beschreibung | alle Facts in einem
   schmalen Kasten (24rem, `ProfileFacts merged`, Werte auf einer Fluchtlinie);
   `CARDS` – Karten-Listen zweispaltig, `gap-3` (Scenes, Relations);
-  `BOXES` – kleine Boxen nebeneinander, `gap-5` (Facts-Gruppen).
+  `BOXES` – Boxen untereinander über die ganze Spalte, `gap-5` (Facts-Gruppen).
   Bereiche trennt eine Linie mit `mt-6 mb-6`, der Footer beginnt mit `mt-6`.
 - **Profil bearbeiten** (`ProfileEditPanel`): wie die Charakter-Einstellungen in
   aufklappbaren Abschnitten (`Collapsible`), alle anfangs zugeklappt: Zitat &
@@ -484,8 +485,7 @@ Das wechselnde Szenenzitat (`QuoteRotator`) steht wie das Zitat im Profil direkt
 unter dem Seitentitel, über der Trennlinie, in voller Breite; der Knopf für ein
 anderes Zitat sitzt rechts oben, der Text fließt um ihn herum.
 
-Zwei Spalten im Verhältnis 3:2 mit `gap-x-10` (das Profil-Raster `SPLIT`,
-gespiegelt): links Hinweise (Anrufe, Mailbox, Captic – nur wenn es welche gibt,
+Zwei Spalten im Verhältnis 3:2 mit `gap-x-10`: links Hinweise (Anrufe, Mailbox, Captic – nur wenn es welche gibt,
 dann unter „alerts."), „du bist dran." und
 „wartet auf andere."; rechts – frei, ohne
 Kästchen – „zuletzt aktive szenen." (letzte 24 Stunden), „jetzt online." und

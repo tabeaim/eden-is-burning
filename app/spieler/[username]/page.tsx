@@ -135,7 +135,7 @@ export default function PlayerPage({ params }: { params: Promise<{ username: str
       <div className="mt-4 mb-6 border-b border-border-subtle" />
       {editing && <PlayerEditPanel player={p} onClose={() => setEditing(false)} />}
 
-      <div className="grid items-start gap-x-10 gap-y-6 md:grid-cols-[minmax(0,1fr)_minmax(22rem,1fr)]">
+      <div className="grid items-start gap-x-5 gap-y-6 md:grid-cols-[minmax(0,1fr)_minmax(22rem,1fr)]">
         {/* Beschreibung, darüber „meet <Name>." – wie im Charakterprofil */}
         <section>
           <SectionHeading>meet {p.username}.</SectionHeading>
@@ -225,7 +225,7 @@ export default function PlayerPage({ params }: { params: Promise<{ username: str
 
       {/* Skills, Slider, Likes – wie bei den Charakteren */}
       {tab === "about" && hasAbout && (
-        <div className="flex max-w-4xl flex-col gap-5">
+        <div className="flex flex-col gap-5">
           <ProfileSkills c={p} />
           <ProfileSliders c={p} />
           <ProfileLikes c={p} />
