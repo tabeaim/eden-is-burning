@@ -27,7 +27,7 @@ export default function PhoneSettingsPage() {
         <span className="text-[1rem] font-semibold text-text-primary">Einstellungen</span>
       </PhoneHeader>
       <div className="min-h-0 flex-1 overflow-y-auto bg-bg-surface px-3 py-3">
-        <PhoneSettings key={me.id} character={me} reduced={me.is_npc} inPhone />
+        <PhoneSettings key={me.id} character={me} inPhone />
         <Link
           href={`/einstellungen#handy-${me.id}`}
           className="mt-6 block text-center text-[0.8125rem] text-text-tertiary hover:text-text-secondary"

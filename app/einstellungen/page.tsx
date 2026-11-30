@@ -888,11 +888,11 @@ function CharacterEditor({ character }: { character: Character }) {
         <div className="px-4 pb-4 pt-1 flex flex-col gap-4 border-t border-border-subtle">
           <CharacterBasicsForm character={character} />
 
-          {/* Handy: Main Characters voll, Supporting Characters reduziert, Statist*innen gar nicht */}
+          {/* Handy: Main und Supporting Characters, Statist*innen gar nicht */}
           {tierOf(character) !== "extra" && (
             <div id={phoneAnchor} className="scroll-mt-4">
               <Collapsible title="Handy-Einstellungen" forceOpen={phoneOpen}>
-                <PhoneSettings character={character} reduced={character.is_npc} />
+                <PhoneSettings character={character} />
               </Collapsible>
             </div>
           )}

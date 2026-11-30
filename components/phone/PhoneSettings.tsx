@@ -24,17 +24,14 @@ import { PhoneAvatar } from "./PhoneFrame";
 
 // Handy-Einstellungen eines Charakters (Einstellungen → Meine Charaktere). Jede
 // Änderung wird sofort gespeichert – unabhängig vom „Speichern" des Profils.
-// `reduced` (Supporting Characters): nur Profilbild, Modell, Farbe und Zustand –
-// dazu Captic, aber kein Hintergrundbild und keine Apps.
+// Main und Supporting Characters haben dieselben Funktionen.
 // `inPhone`: in der Einstellungen-App des Handys selbst – ohne Kopfzeile und ohne
 // den Schalter „Hat ein Handy" (sonst sperrt man sich aus).
 export function PhoneSettings({
   character,
-  reduced = false,
   inPhone = false,
 }: {
   character: Character;
-  reduced?: boolean;
   inPhone?: boolean;
 }) {
   const { updateCharacter, characters, npcs } = useStore();
@@ -164,11 +161,9 @@ export function PhoneSettings({
         <div className="flex items-center gap-2 text-[0.8125rem] text-text-tertiary">
           <Icon name="phone" size={17} className="text-accent" /> Look und Apps des Handys
         </div>
-        {!reduced && (
-          <Link href="/handy" className="text-[0.875rem] text-text-tertiary hover:text-text-secondary">
-            Handy ansehen →
-          </Link>
-        )}
+        <Link href="/handy" className="text-[0.875rem] text-text-tertiary hover:text-text-secondary">
+          Handy ansehen →
+        </Link>
       </div>
 
       <Toggle checked={!raw.disabled} onChange={(on) => save({ disabled: !on })}>
@@ -332,7 +327,7 @@ export function PhoneSettings({
         </Group>
       )}
 
-      {reduced ? null : phone.burner ? (
+      {phone.burner ? (
         <Group>
         <p className="text-[0.8125rem] text-text-tertiary">
           Burner Phone: nur SMS, keine Apps.

@@ -120,7 +120,7 @@ export function AdminCharacters({ tier }: { tier: Tier }) {
               <div className="border-t border-border-subtle p-3 sm:p-4">
                 {mode === "profile" && <ProfileEditPanel character={c} onClose={() => setOpen(null)} />}
                 {mode === "basics" && <CharacterBasicsForm character={c} />}
-                {mode === "phone" && <PhoneSettings character={c} reduced={tier === "supporting"} />}
+                {mode === "phone" && <PhoneSettings character={c} />}
                 {mode === "owners" && (
                   <div className="flex flex-col gap-4">
                     <div className="grid gap-3 sm:grid-cols-2">
