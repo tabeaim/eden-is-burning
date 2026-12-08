@@ -110,18 +110,6 @@ export function SceneCharacterCard({
           </Link>
         </div>
 
-        {/* GIF des Charakters: höchstens so breit wie der Avatar und halb so hoch */}
-        {gif && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={gif}
-            alt=""
-            loading="lazy"
-            draggable={false}
-            className="mx-auto mt-2 block max-h-[calc(100cqw*251/600)] max-w-full rounded-md"
-          />
-        )}
-
         {/* Name – führt wie das Bild aufs Profil. Überall gleich groß; die Karte ist
             so breit, dass ein langer Name wie „Reece Logan Henderson“ in eine Zeile passt. */}
         <Link
@@ -143,8 +131,20 @@ export function SceneCharacterCard({
           </div>
         )}
 
+        {/* GIF des Charakters: höchstens so breit wie der Avatar und halb so hoch */}
+        {gif && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={gif}
+            alt=""
+            loading="lazy"
+            draggable={false}
+            className="mx-auto mt-2.5 block max-h-[calc(100cqw*251/600)] max-w-full rounded-md"
+          />
+        )}
+
         {/* by player */}
-        {player && <div className="mt-1.5 text-center font-display text-[1rem] text-text-tertiary">{byPlayer}</div>}
+        {player && <div className="mt-2 text-center font-display text-[1rem] text-text-tertiary">{byPlayer}</div>}
 
         {/* andere Version (AU oder nur diese Szene) */}
         {character.version_label && (
