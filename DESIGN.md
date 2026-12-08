@@ -865,8 +865,9 @@ Szene gilt wie bisher deren eigenes Datum.
 - **Tabs:** runde Pills wie in der Szenen-Übersicht (aktiv `bg-accent text-black`).
   Reiter-Reihen: `flex flex-wrap gap-x-1.5 gap-y-2.5` – brechen sie (mobil) um,
   stehen die Zeilen etwas weiter auseinander als die Pills nebeneinander.
-- **Suche in der Szene:** kleines Suchfeld unter den Aktions-Buttons im Szenenkopf
-  (Handy: volle Breite). Sucht in allen Posts der Szene, auch auf anderen Seiten; die
+- **Suche in der Szene:** Lupen-Button ganz rechts neben den Aktions-Buttons im
+  Szenenkopf (gleiche Größe wie die Glocke); beim Klick klappt er animiert zu einem
+  Suchfeld auf, leer und ohne Fokus wieder zu. Sucht in allen Posts der Szene, auch auf anderen Seiten; die
   Trefferleiste über den Posts (Pfeile, Schließen) ist dieselbe wie nach einem Treffer
   aus der Szenen-Übersicht. Markiert wird mit `highlightTerm` (lib/highlight.ts).
 - **Personen-Karten** („characters & npcs." am Ort): `CharacterBubble` +

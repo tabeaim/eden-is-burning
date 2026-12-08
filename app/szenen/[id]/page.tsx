@@ -595,7 +595,6 @@ function SceneHeader({
   // Aktions-Buttons: ab `md` rechts oben neben den Charakteren, am Handy unter
   // Ort und Datum
   const actions = (
-    (isParticipant || canReply || isAdmin || bell) && (
     <div className="flex flex-wrap items-center justify-end gap-2 md:flex-nowrap">
       {/* Antworten, Weitergeben, Beenden: auf dem Handy nur unter den Posts */}
       {canReply && (
@@ -637,8 +636,8 @@ function SceneHeader({
         </button>
       )}
       {bell}
+      <SceneSearchToggle search={search} />
     </div>
-    )
   );
 
   return (
@@ -683,7 +682,6 @@ function SceneHeader({
 
         <div className="ml-auto flex flex-col items-end gap-2 max-md:hidden md:shrink-0">
           {actions}
-          <SceneSearchField search={search} />
         </div>
       </div>
 
@@ -717,11 +715,8 @@ function SceneHeader({
         )}
       </div>
 
-      {/* Am Handy: Buttons und Suchfeld unter Ort und Datum */}
-      <div className="mt-3 flex flex-col gap-2 md:hidden">
-        {actions}
-        <SceneSearchField search={search} />
-      </div>
+      {/* Am Handy: Buttons unter Ort und Datum */}
+      <div className="mt-3 md:hidden">{actions}</div>
 
       {/* Beschreibungssatz */}
       {scene.summary && (
@@ -731,24 +726,54 @@ function SceneHeader({
   );
 }
 
-// Suchfeld im Szenenkopf: durchsucht alle Posts der Szene (auch andere Seiten).
-// Enter springt zum nächsten Treffer, Umschalt+Enter zum vorherigen, Esc schließt.
-function SceneSearchField({ search }: { search: SceneSearch }) {
+// Lupe ganz rechts neben den Aktions-Buttons: klappt beim Klick zu einem
+// Suchfeld auf (durchsucht alle Posts der Szene, auch andere Seiten). Enter
+// springt zum nächsten Treffer, Umschalt+Enter zum vorherigen, Esc schließt.
+// Leer und ohne Fokus klappt das Feld wieder zur Lupe zusammen.
+function SceneSearchToggle({ search }: { search: SceneSearch }) {
+  const [focused, setFocused] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const open = focused || !!search.term;
   return (
-    <div className="relative w-full md:w-48">
-      <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-tertiary">
-        <Icon name="search" size={14} />
-      </span>
+    <div
+      className={`relative h-[30px] shrink-0 overflow-hidden rounded-md border transition-[width,background-color,border-color] duration-200 ease-out ${
+        open
+          ? "w-48 border-white/20 bg-bg-primary"
+          : "w-[30px] border-border-subtle bg-white/[0.04] hover:bg-white/[0.08]"
+      }`}
+    >
+      <button
+        type="button"
+        onMouseDown={(e) => open && e.preventDefault()}
+        onClick={() => inputRef.current?.focus()}
+        title="In der Szene suchen"
+        aria-label="In der Szene suchen"
+        tabIndex={open ? -1 : 0}
+        className={`absolute inset-y-0 left-0 flex w-[28px] items-center justify-center ${
+          open ? "text-text-tertiary" : "text-text-tertiary hover:text-text-primary"
+        }`}
+      >
+        <Icon name="search" size={15} />
+      </button>
       <input
+        ref={inputRef}
         value={search.term}
         onChange={(e) => search.setTerm(e.target.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing) search.go(e.shiftKey ? -1 : 1);
-          else if (e.key === "Escape") search.close();
+          else if (e.key === "Escape") {
+            search.close();
+            e.currentTarget.blur();
+          }
         }}
         placeholder="In der Szene suchen…"
         aria-label="In der Szene suchen"
-        className="w-full rounded-md border border-border-subtle bg-bg-primary py-1.5 pl-8 pr-3 text-[16px] text-text-primary outline-none focus:border-white/20 sm:text-[0.8125rem]"
+        tabIndex={open ? 0 : -1}
+        className={`h-full w-full bg-transparent pl-[28px] pr-2 text-[16px] text-text-primary outline-none transition-opacity duration-200 sm:text-[0.8125rem] ${
+          open ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
       />
     </div>
   );
