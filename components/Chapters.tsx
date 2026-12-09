@@ -51,6 +51,7 @@ export function ChapterBadge({ scene }: { scene: Scene }) {
     >
       <Icon name="book" size={11} className="shrink-0 text-accent" />
       <span className="shrink-0">{scene.chapter_no ?? "?"}</span>
+      <span aria-hidden className="shrink-0 text-text-tertiary">·</span>
       {/* Anfang des Oberszenen-Titels, mit … gekürzt */}
       <span className="min-w-0 truncate italic">{story.title.toLowerCase()}</span>
     </span>
