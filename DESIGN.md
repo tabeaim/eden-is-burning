@@ -118,12 +118,12 @@ eigene Szene mit eigenem Titel, Datum, Ort und eigenen Posts und wird überall
 einzeln gelistet; die Oberszene hat einen eigenen Titel für alles
 (`scene_stories`, `supabase/schema-scene-chapters.sql`).
 
-- **Kennzeichnung in Listen:** Die SceneCard trägt oben rechts neben dem Titel
-  (wie „pausiert"/„Entwurf") das Etikett `ChapterBadge`: oranges Buch-Icon,
-  „CHAPTER 2" und dahinter kursiv der Titel der Oberszene (am Handy nur im
-  Tooltip). In der SceneRow und der Timeline steht stattdessen `ChapterTag` in
-  der Faktenzeile hinter Datum und AU („Chapter 2 · *titel der oberszene*").
-  Über die SceneCard gilt das auch für Profile und Dashboard.
+- **Kennzeichnung in Listen:** Die SceneCard trägt direkt hinter dem Titel ein
+  kleines Etikett (`ChapterBadge`, 0.75rem): oranges Buch-Icon und „Ch. 2"; der
+  Titel der Oberszene steht im Tooltip. So hat es neben AU-Tag, TW & Co. Platz.
+  In der SceneRow und der Timeline steht `ChapterTag` in der Faktenzeile
+  hinter Datum und AU („Chapter 2 · *titel der oberszene*"). Über die SceneCard
+  gilt das auch für Profile und Dashboard.
 - **In der Szene:** Breadcrumbs über dem Szenentitel im Banner (`crumbs` in
   `lib/page-meta.tsx`, `TitleCrumbs` in der AppShell): Buch-Icon, Titel der
   Oberszene › Chapter 1 · Chapter 2 …, das aktuelle orange. Die Oberszene klappt

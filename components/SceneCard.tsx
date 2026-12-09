@@ -215,10 +215,10 @@ export function SceneCard({
             <Link href={href ?? sceneHref(scene)} className={STRETCHED}>
               {scene.title.toLowerCase()}
             </Link>
-          </h3>
-          <div className="flex min-w-0 shrink items-center gap-1.5">
-            {/* Chapter einer Oberszene (siehe components/Chapters.tsx) */}
+            {/* Chapter einer Oberszene: kleines Etikett direkt hinter dem Titel */}
             {scene.story_id && <ChapterBadge scene={scene} />}
+          </h3>
+          <div className="flex shrink-0 items-center gap-1.5">
             {scene.draft && (
               <span
                 title="Nur für dich sichtbar, bis du den ersten Post veröffentlichst"
