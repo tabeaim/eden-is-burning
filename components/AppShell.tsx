@@ -401,7 +401,7 @@ function TitleCrumbs({ crumbs }: { crumbs: PageCrumbs }) {
         {c.label}
       </span>
     ) : c.href ? (
-      <Link href={c.href} title={c.title} className={`${className} transition-colors hover:text-accent`}>
+      <Link href={c.href} title={c.title} className={`${className} hover:text-text-primary`}>
         {c.label}
       </Link>
     ) : c.event ? (
@@ -409,7 +409,7 @@ function TitleCrumbs({ crumbs }: { crumbs: PageCrumbs }) {
         type="button"
         title={c.title}
         onClick={() => window.dispatchEvent(new Event(c.event!))}
-        className={`${className} transition-colors hover:text-accent`}
+        className={`${className} hover:text-text-primary`}
       >
         {c.label}
       </button>
@@ -418,26 +418,21 @@ function TitleCrumbs({ crumbs }: { crumbs: PageCrumbs }) {
         {c.label}
       </span>
     );
-  // Schwebt als kleine Leiste über dem Titelbild – im Stil der schwebenden
-  // Bedienelemente (Sidebar-Knopf): halbdurchsichtig mit Weichzeichner, damit sie
-  // sich auf jedem Headerbild und in beiden Farbmodi abhebt
   return (
-    <div className="absolute bottom-full left-4 right-4 mb-3 sm:left-8 sm:right-8">
-      <nav
-        aria-label="Breadcrumbs"
-        className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border-subtle bg-bg-sidebar/80 px-3 py-1.5 text-[0.8125rem] text-text-secondary shadow-lg shadow-black/30 backdrop-blur"
-      >
-        <Icon name="book" size={14} className="shrink-0 text-accent" />
-        {crumb(crumbs.root, "lowercase font-medium text-text-primary")}
-        {crumbs.items.length > 0 && <Icon name="chevron-right" size={12} className="shrink-0 text-text-tertiary" />}
-        {crumbs.items.map((c, i) => (
-          <span key={i} className="flex items-center gap-2">
-            {i > 0 && <span className="text-text-tertiary">·</span>}
-            {crumb(c, "")}
-          </span>
-        ))}
-      </nav>
-    </div>
+    <nav
+      aria-label="Breadcrumbs"
+      className="absolute bottom-full left-4 right-4 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.875rem] text-text-secondary sm:left-8 sm:right-8"
+    >
+      <Icon name="book" size={15} className="shrink-0 text-text-tertiary" />
+      {crumb(crumbs.root, "lowercase")}
+      {crumbs.items.length > 0 && <Icon name="chevron-right" size={13} className="shrink-0 text-text-tertiary" />}
+      {crumbs.items.map((c, i) => (
+        <span key={i} className="flex items-center gap-2">
+          {i > 0 && <span className="text-text-tertiary">·</span>}
+          {crumb(c, "")}
+        </span>
+      ))}
+    </nav>
   );
 }
 
