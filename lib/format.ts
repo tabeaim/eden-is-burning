@@ -147,9 +147,18 @@ const SCENE_BREAK = /^(?:\s|&nbsp;)*(?:[*~#](?:\s|&nbsp;)*){3,}$/;
 // Im Editor als Text getipptes HTML („<center>…</center>") steht im gespeicherten
 // Inhalt maskiert (&lt;center&gt;). Solche Tags werden wieder zu echtem HTML –
 // entschärft wird danach (siehe postHtml in lib/html.ts). Ein „<3" o. Ä. bleibt Text.
+// Typografische Anführungszeichen im Tag (vom Editor beim Tippen gesetzt:
+// <a href=„…“>) werden wieder zu geraden, damit Attribute wie href greifen.
 const TYPED_TAG = /&lt;(\/?[a-z][a-z0-9]*(?:\s[^<>]*?)?\/?)&gt;/gi;
 export function decodeTypedHtml(html: string): string {
-  return html.replace(TYPED_TAG, (_, inner: string) => `<${inner.replace(/&nbsp;/g, " ")}>`);
+  return html.replace(
+    TYPED_TAG,
+    (_, inner: string) =>
+      `<${inner
+        .replace(/&nbsp;/g, " ")
+        .replace(/&quot;|[„“”″]/g, '"')
+        .replace(/[‚‘’′]/g, "'")}>`,
+  );
 }
 
 const BLOCK_TAG =

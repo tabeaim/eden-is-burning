@@ -1,4 +1,4 @@
-import { escapeHtml, renderNovel } from "./format";
+import { decodeTypedHtml, escapeHtml, renderNovel } from "./format";
 
 // Von Hand geschriebenes HTML (Text-Signatur) entschärfen: nur gestaltende Tags
 // und Attribute bleiben, Skripte, Einbettungen und Event-Handler fallen weg.
@@ -69,13 +69,14 @@ function clean(node: Element) {
 
 // Enthält der Text HTML-Tags? („<3" o. Ä. zählt nicht)
 export function hasHtml(input: string | null | undefined): boolean {
-  return /<[a-z!/][^>]*>/i.test(input ?? "");
+  return /<[a-z!/][^>]*>/i.test(decodeTypedHtml(input ?? ""));
 }
 
 // Text-Signatur als HTML: reiner Text behält seine Zeilenumbrüche, HTML wird
 // entschärft. Ohne Browser (Server) kommt der Text nur maskiert zurück.
 export function signatureHtml(input: string | null | undefined): string {
-  const raw = (input ?? "").trim();
+  // Im Editor als Text getippte Tags stehen maskiert drin (&lt;b&gt;) – wieder zu HTML
+  const raw = decodeTypedHtml((input ?? "").trim());
   if (!raw) return "";
   if (!/<[a-z!/][^>]*>/i.test(raw)) return escapeHtml(raw).replace(/\r?\n/g, "<br>");
   if (typeof DOMParser === "undefined") return escapeHtml(raw);
@@ -87,7 +88,7 @@ export function signatureHtml(input: string | null | undefined): string {
 // Reiner Text eines (möglicherweise formatierten) Texts – für Tooltips, Suche,
 // Zeichenzähler und gekürzte Vorschauen. Absätze und Umbrüche werden zu Zeilen.
 export function plainText(input: string | null | undefined): string {
-  const raw = input ?? "";
+  const raw = decodeTypedHtml(input ?? "");
   if (!/<[a-z!/][^>]*>/i.test(raw)) return raw;
   if (typeof DOMParser === "undefined") return raw.replace(/<[^>]+>/g, " ");
   const doc = new DOMParser().parseFromString(`<body>${raw}</body>`, "text/html");

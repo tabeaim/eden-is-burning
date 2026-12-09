@@ -24,13 +24,21 @@ function singleQuote(before: string): string {
   return open !== -1 && before.indexOf("‘", open) === -1 ? "‘" : "’";
 }
 
+// Steht die Schreibmarke in einem getippten HTML-Tag („<a href="…")? Dort bleiben
+// gerade Anführungszeichen, Bindestriche und Punkte, wie sie sind – sonst wäre
+// aus dem Tag kein HTML mehr zu machen.
+function insideTag(before: string): boolean {
+  return /<[a-z/][^<>]*$/i.test(before);
+}
+
 // Wandelt gerade Anführungszeichen in einem fertigen Text um (eingefügter Text).
 // `before` = was im Absatz schon davor steht.
 export function germanQuotes(text: string, before = ""): string {
   let out = "";
   for (const ch of text) {
     const ctx = before + out;
-    out += ch === '"' ? doubleQuote(ctx) : ch === "'" ? singleQuote(ctx) : ch;
+    if ((ch === '"' || ch === "'") && insideTag(ctx)) out += ch;
+    else out += ch === '"' ? doubleQuote(ctx) : ch === "'" ? singleQuote(ctx) : ch;
   }
   return out;
 }
@@ -69,7 +77,7 @@ function replaceBefore(count: number, text: string) {
 function onBeforeInput(root: HTMLElement, e: InputEvent) {
   if (e.inputType !== "insertText" || !e.data || e.data.length !== 1 || e.isComposing) return;
   const before = textBeforeCaret(root);
-  if (before === null) return;
+  if (before === null || insideTag(before)) return;
   const ch = e.data;
   let count = 0;
   let text: string | null = null;
