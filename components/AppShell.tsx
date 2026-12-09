@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { useImagePaste } from "@/lib/paste-image";
 import { usePathname } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { PageMetaProvider, usePageMeta } from "@/lib/page-meta";
+import { PageMetaProvider, usePageMeta, type Crumb, type PageCrumbs } from "@/lib/page-meta";
 import { Icon, type IconName } from "./Icon";
 import { LoginScreen } from "./LoginScreen";
 import { PendingScreen } from "./PendingScreen";
@@ -351,6 +351,8 @@ function BannerHeader({
             {meta.kicker}
           </div>
         )}
+        {/* Breadcrumbs (Oberszene › Chapters) über dem Titel */}
+        {!noBanner && onThisPage && meta.crumbs && <TitleCrumbs crumbs={meta.crumbs} />}
         <h1 className={`page-title inline-block ${
           noBanner ? (navHidden ? "mt-7 lg:mt-14" : "mt-7") : ""
         } max-w-full break-words font-display lowercase text-[2.375rem] sm:text-[2.75rem] lg:text-[3.75rem] leading-none text-text-primary`}>
@@ -387,6 +389,50 @@ function BannerHeader({
         <div className={`relative border-b border-border-subtle ${noBanner ? "mt-2" : "mt-3 sm:mt-4"}`} />
       )}
     </header>
+  );
+}
+
+// Breadcrumbs über dem Seitentitel: Ursprung (mit Buch-Icon) › Geschwister, das
+// aktuelle in der Akzentfarbe. Steht wie das Profil-Etikett über dem Titel.
+function TitleCrumbs({ crumbs }: { crumbs: PageCrumbs }) {
+  const crumb = (c: Crumb, className: string) =>
+    c.current ? (
+      <span aria-current="page" title={c.title} className={`${className} font-medium text-accent`}>
+        {c.label}
+      </span>
+    ) : c.href ? (
+      <Link href={c.href} title={c.title} className={`${className} hover:text-text-primary`}>
+        {c.label}
+      </Link>
+    ) : c.event ? (
+      <button
+        type="button"
+        title={c.title}
+        onClick={() => window.dispatchEvent(new Event(c.event!))}
+        className={`${className} hover:text-text-primary`}
+      >
+        {c.label}
+      </button>
+    ) : (
+      <span title={c.title} className={className}>
+        {c.label}
+      </span>
+    );
+  return (
+    <nav
+      aria-label="Breadcrumbs"
+      className="absolute bottom-full left-4 right-4 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.875rem] text-text-secondary sm:left-8 sm:right-8"
+    >
+      <Icon name="book" size={15} className="shrink-0 text-text-tertiary" />
+      {crumb(crumbs.root, "lowercase")}
+      {crumbs.items.length > 0 && <Icon name="chevron-right" size={13} className="shrink-0 text-text-tertiary" />}
+      {crumbs.items.map((c, i) => (
+        <span key={i} className="flex items-center gap-2">
+          {i > 0 && <span className="text-text-tertiary">·</span>}
+          {crumb(c, "")}
+        </span>
+      ))}
+    </nav>
   );
 }
 

@@ -7,6 +7,12 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
+// Breadcrumbs über dem Titel (z. B. Oberszene › Chapter 1 · Chapter 2): erst der
+// Ursprung, dann die Geschwister – das aktuelle hervorgehoben. `event` löst ein
+// Fenster-Ereignis aus, auf das die Seite hört (wie `titleEvent`).
+export type Crumb = { label: string; href?: string; event?: string; current?: boolean; title?: string };
+export type PageCrumbs = { root: Crumb; items: Crumb[] };
+
 export type PageMeta = {
   title: string;
   subtitle?: string;
@@ -21,6 +27,7 @@ export type PageMeta = {
   titleEvent?: string;
   kicker?: string; // kleines Etikett über dem Titel („Character File", „Player File")
   noBanner?: boolean; // nur der Titel, kein Titelbild (Karte unter „Orte")
+  crumbs?: PageCrumbs;
 };
 
 type Ctx = { meta: PageMeta; setMeta: (m: PageMeta) => void };
@@ -46,10 +53,14 @@ export function useSetPageMeta(
   titleEvent?: string,
   kicker?: string,
   noBanner?: boolean,
+  crumbs?: PageCrumbs,
 ) {
   const setMeta = useContext(PageMetaCtx)?.setMeta;
   const pathname = usePathname();
+  // Breadcrumbs als Text vergleichen – das Objekt ist bei jedem Rendern neu
+  const crumbsKey = crumbs ? JSON.stringify(crumbs) : "";
   useEffect(() => {
-    setMeta?.({ title, subtitle, statusBadge, path: pathname, bannerImage, width, avatar, deleted, titleEvent, kicker, noBanner });
-  }, [setMeta, title, subtitle, statusBadge, bannerImage, width, pathname, avatar, deleted, titleEvent, kicker, noBanner]);
+    const parsed = crumbsKey ? (JSON.parse(crumbsKey) as PageCrumbs) : undefined;
+    setMeta?.({ title, subtitle, statusBadge, path: pathname, bannerImage, width, avatar, deleted, titleEvent, kicker, noBanner, crumbs: parsed });
+  }, [setMeta, title, subtitle, statusBadge, bannerImage, width, pathname, avatar, deleted, titleEvent, kicker, noBanner, crumbsKey]);
 }

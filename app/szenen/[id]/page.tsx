@@ -20,7 +20,7 @@ import { SignatureText, signatureAlign } from "@/components/SignatureText";
 import { SceneAvatarToggle, SceneCharacterCard } from "@/components/SceneCharacterCard";
 import { SceneEditPanel } from "@/components/SceneEditPanel";
 import { StatusBadge } from "@/components/StatusBadge";
-import { ChapterBar } from "@/components/Chapters";
+import { STORY_PANEL_EVENT, StoryPanelSlot } from "@/components/Chapters";
 import { Icon } from "@/components/Icon";
 import { CharacterBubble, LocationBubble } from "@/components/Bubble";
 import { PHONE_AREA } from "@/lib/phone";
@@ -181,12 +181,31 @@ export default function ScenePage({
         .filter(Boolean)
         .join(" · ")
     : undefined;
+  // Chapters: Oberszene › Chapter 1 · Chapter 2 als Breadcrumbs über dem Titel
+  const story = store.chaptersReady ? store.storyOf(scene) : undefined;
+  const crumbs = story
+    ? {
+        root: { label: story.title, event: STORY_PANEL_EVENT, title: "Oberszene ansehen und bearbeiten" },
+        items: store.chaptersOf(story.id).map((c) => ({
+          label: `Chapter ${c.chapter_no}`,
+          href: `/szenen/${c.id}`,
+          current: c.id === scene?.id,
+          title: `${c.title} · ${formatInplayDateShort(c.inplay_date)}`,
+        })),
+      }
+    : undefined;
   useSetPageMeta(
     scene?.title.toLowerCase() ?? "Szene",
     factsLine,
     scene?.header_url ?? undefined,
     "max-w-6xl",
     scene?.status,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    crumbs,
   );
 
   // Szene als gesehen markieren (setzt das "neu"-Tag zurück) und – falls aus der
@@ -536,8 +555,8 @@ export default function ScenePage({
             </button>
           )}
           {store.chaptersReady && (isParticipant || store.isAdmin) && (
-            <Link href={`/szenen/neu?chapter=${scene.id}`} className={actionBtn} title="Neues Chapter nach einem Zeitsprung">
-              <Icon name="book" size={14} /> Zeitsprung
+            <Link href={`/szenen/neu?chapter=${scene.id}`} className={actionBtn} title="Zeitsprung – neue Szene als nächstes Chapter">
+              <Icon name="book" size={14} /> Neues Chapter
             </Link>
           )}
         </div>
@@ -700,9 +719,9 @@ function SceneHeader({
           href={`/szenen/neu?chapter=${scene.id}`}
           // bei aktiven Szenen steht er am Handy unten bei den Posts
           className={`${scene.status === "active" ? "max-md:hidden " : ""}${btn}`}
-          title="Neues Chapter nach einem Zeitsprung"
+          title="Zeitsprung – neue Szene als nächstes Chapter"
         >
-          <Icon name="book" size={14} /> Zeitsprung
+          <Icon name="book" size={14} /> Neues Chapter
         </Link>
       )}
       {scene.status === "closed" && (isParticipant || isAdmin) && (
@@ -745,8 +764,8 @@ function SceneHeader({
 
   return (
     <div className="mb-6">
-      {/* Gehört die Szene zu einer Oberszene: deren Titel und die Chapters */}
-      <ChapterBar scene={scene} />
+      {/* Übersicht der Oberszene – klappt über die Breadcrumbs im Titel auf */}
+      <StoryPanelSlot scene={scene} />
       {/* Status + Charaktere links, Aktions-Buttons rechts (gleiche Höhe). Ab `md`
           bleiben die Buttons immer rechts oben – viele Charaktere brechen links
           in sich um, statt die Buttons in die nächste Zeile zu schieben. */}

@@ -6,7 +6,7 @@
 // Tabelle: supabase/schema-scene-chapters.sql.
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { formatInplayDateShort } from "@/lib/format";
 import type { Scene, SceneStory } from "@/lib/types";
@@ -76,45 +76,24 @@ export function SceneSearchField({
   );
 }
 
-// Leiste über dem Szenenkopf: Titel der Oberszene (öffnet die Übersicht) und
-// die Chapters als Nummern – das aktuelle hervorgehoben
-export function ChapterBar({ scene }: { scene: Scene }) {
-  const { storyOf, chaptersOf, chaptersReady } = useStore();
+// Die Chapters stehen als Breadcrumbs über dem Szenentitel (Banner, siehe
+// `crumbs` in lib/page-meta.tsx). Ein Klick auf die Oberszene dort schickt dieses
+// Ereignis; die Übersicht klappt dann über dem Szenenkopf auf.
+export const STORY_PANEL_EVENT = "eden:story-panel";
+
+export function StoryPanelSlot({ scene }: { scene: Scene }) {
+  const { storyOf, chaptersReady } = useStore();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const toggle = () => setOpen((o) => !o);
+    window.addEventListener(STORY_PANEL_EVENT, toggle);
+    return () => window.removeEventListener(STORY_PANEL_EVENT, toggle);
+  }, []);
   const story = storyOf(scene);
-  if (!chaptersReady || !story) return null;
-  const chapters = chaptersOf(story.id);
+  if (!chaptersReady || !story || !open) return null;
   return (
-    <div className="mb-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.875rem] text-text-tertiary">
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          title="Oberszene ansehen und bearbeiten"
-          className="flex min-w-0 items-center gap-1.5 hover:text-text-primary"
-        >
-          <Icon name="book" size={15} />
-          <span className="truncate font-serif text-[1rem] text-text-secondary">{story.title.toLowerCase()}</span>
-          <Icon name="chevron-right" size={14} className={`transition-transform ${open ? "rotate-90" : ""}`} />
-        </button>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {chapters.map((c) => (
-            <Link
-              key={c.id}
-              href={`/szenen/${c.id}`}
-              title={`${c.title} · ${formatInplayDateShort(c.inplay_date)}`}
-              className={`rounded-md px-2.5 py-1 text-[0.8125rem] ${
-                c.id === scene.id
-                  ? "bg-accent font-medium text-black"
-                  : "border border-border-subtle bg-white/[0.04] text-text-secondary hover:text-text-primary"
-              }`}
-            >
-              Chapter {c.chapter_no}
-            </Link>
-          ))}
-        </div>
-      </div>
-      {open && <StoryPanel story={story} scene={scene} onClose={() => setOpen(false)} />}
+    <div className="mb-6">
+      <StoryPanel story={story} scene={scene} onClose={() => setOpen(false)} />
     </div>
   );
 }
@@ -134,7 +113,7 @@ function StoryPanel({ story, scene, onClose }: { story: SceneStory; scene: Scene
   }
 
   return (
-    <div className="mt-3 flex flex-col gap-4 rounded-xl border border-border-subtle bg-bg-surface p-5">
+    <div className="flex flex-col gap-4 rounded-xl border border-border-subtle bg-bg-surface p-5">
       <div className="text-[0.875rem] uppercase tracking-wider text-text-tertiary">Oberszene</div>
 
       <label className="text-[0.875rem] text-text-secondary">
