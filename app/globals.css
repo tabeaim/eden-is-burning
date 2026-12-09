@@ -632,3 +632,15 @@ label:has(input[type="file"]) {
 .rich-text li::marker {
   color: var(--accent-ink, var(--accent));
 }
+
+/* Überschriften in freien Profiltexten (z. B. aus dem Forum übernommenes HTML):
+   Tailwind setzt h1–h6 sonst auf Textgröße und normales Gewicht. Über :where()
+   ohne zusätzliche Spezifität, damit Inline-Styles und Klassen im HTML gewinnen. */
+:where(.rich-text) :where(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700;
+  line-height: 1.15;
+}
+:where(.rich-text) :where(h1) { font-size: 2em; }
+:where(.rich-text) :where(h2) { font-size: 1.5em; }
+:where(.rich-text) :where(h3) { font-size: 1.25em; }
+:where(.rich-text) :where(h4) { font-size: 1.1em; }
