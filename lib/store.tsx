@@ -339,6 +339,9 @@ async function fetchAllOrNull<T>(table: string, columns = "*"): Promise<T[] | nu
 const NO_POSTS: Post[] = [];
 
 // Posts ohne Text: genug für Zähler, „wer ist dran" und „zuletzt aktiv"
+// Inhalt verstecken: vorerst dürfen nur Admins Posts und Szenen sperren
+const LOCKS_ADMIN_ONLY = true;
+
 const POST_HEAD = "id,scene_id,character_id,post_number,created_at";
 
 // Gerade angelegte Chats, deren Zeile noch unterwegs ist – die erste Nachricht
@@ -2058,6 +2061,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!currentPlayer) return false;
       // Admins dürfen alles – auch sich selbst aussperren und wieder entsperren (zum Testen)
       if (currentPlayer.is_admin) return true;
+      // Vorerst nur für Admins (wie can_lock in schema-content-locks.sql); später
+      // wieder auch Autor*innen bzw. Mitspielende
+      if (LOCKS_ADMIN_ONLY) return false;
       const existing = state.contentLocks.find((l) => l.scene_id === sceneId && (l.post_id ?? null) === postId);
       if (existing?.hidden_from.includes(currentPlayer.id)) return false;
       if (postId) {

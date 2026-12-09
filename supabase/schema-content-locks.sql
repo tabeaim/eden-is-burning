@@ -8,7 +8,8 @@
 -- Damit die Reihenfolge, „am Zug" usw. trotzdem stimmen, gibt es die Ansicht
 -- `post_heads` mit den Eckdaten aller Posts ohne Text.
 --
--- Sperren darf: bei einem Post, wer als dessen Charakter schreiben darf; bei einer
+-- Sperren darf vorerst nur, wer Admin ist (siehe can_lock). Vorgesehen ist:
+-- bei einem Post, wer als dessen Charakter schreiben darf; bei einer
 -- Szene, wer mit einem eigenen Charakter mitspielt; Admins immer. Wer selbst
 -- ausgesperrt ist, kann die Sperre nicht ändern – außer Admins: Sie dürfen sich
 -- (zum Testen) auch selbst aussperren und die Sperre wieder aufheben.
@@ -57,10 +58,13 @@ returns boolean language sql security definer stable set search_path = public as
 $$;
 
 -- Darf ich diese Sperre setzen/ändern? (siehe oben)
+-- VORERST NUR ADMINS: Das `false and` unten schaltet die Regel für alle
+-- anderen aus; zum Freigeben für Autor*innen und Mitspielende entfernen (und
+-- LOCKS_ADMIN_ONLY in lib/store.tsx auf false setzen).
 create or replace function public.can_lock(p_scene text, p_post text)
 returns boolean language sql security definer stable set search_path = public as $$
   select public.is_admin()
-    or case
+    or false and case
       when p_post is not null then exists (
         select 1 from posts p where p.id = p_post and p.scene_id = p_scene
           and public.can_write_as(p.character_id)
