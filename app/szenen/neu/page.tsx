@@ -339,6 +339,17 @@ export default function NewScenePage() {
         )}
 
         <div className="flex flex-wrap items-center justify-end gap-3">
+          {/* Abbrechen: zurück zur vorigen Ansicht (beim Chapter zur Ausgangsszene) */}
+          <button
+            type="button"
+            onClick={() => {
+              if (window.history.length > 1) router.back();
+              else router.push(source ? `/szenen/${source.id}` : "/szenen");
+            }}
+            className="mr-auto px-2 text-[0.8125rem] text-text-tertiary hover:text-text-primary"
+          >
+            Abbrechen
+          </button>
           <button
             type="button"
             onClick={() => create(true)}
