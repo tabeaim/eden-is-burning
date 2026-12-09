@@ -319,6 +319,17 @@ html[data-theme="light"] ::-webkit-scrollbar-thumb {
   color: var(--text-secondary);
 }
 
+/* Links in Posts (getipptes <a href>): unterstrichen wie in den Profiltexten,
+   sonst sähen sie wie normaler Text aus */
+.prose-serif a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  transition: color 0.15s;
+}
+.prose-serif a:hover {
+  color: var(--accent);
+}
+
 /* Szenentext im dunklen Stil: gedämpftes, leicht warmes Grau statt Fast-Weiß –
    sehr helle Schrift „strahlt" auf Schwarz und ermüdet bei langen Posts
    (#cecac2 ≈ 12:1 auf dem Grund, weiter über AAA). Kursives bleibt gleich hell. */
