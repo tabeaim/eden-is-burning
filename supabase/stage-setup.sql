@@ -1643,9 +1643,9 @@ create policy "locations update" on locations for update to authenticated
 -- ############################################################
 -- ## schema-content-locks.sql
 -- ############################################################
--- Inhalte verstecken: einzelne Posts, ganze Szenen oder eine Szene ab einem
--- bestimmten Post (Phasensperre, gilt auch für alle neuen Posts danach) vor
--- bestimmten Spieler*innen verbergen. Der Post bzw. die Szene bleibt sichtbar (Titel,
+-- Inhalte verstecken: einzelne Posts, ganze Szenen oder eine Phase einer Szene
+-- (ab einem bestimmten Post, offen – dann auch für alle neuen Posts – oder bis zu
+-- einem bestimmten Post) vor bestimmten Spieler*innen verbergen. Der Post bzw. die Szene bleibt sichtbar (Titel,
 -- Charakter, Datum), nur der Text nicht – die Ausgesperrten sehen stattdessen ein
 -- Overlay mit einer optionalen Grußbotschaft.
 --
@@ -1675,10 +1675,13 @@ create table if not exists content_locks (
   created_at  timestamptz not null default now()
 );
 -- Phasensperre: ohne post_id und mit Nummer gilt die Sperre ab diesem Post
--- (einschließlich) für alle folgenden, auch neue
+-- (einschließlich) – bis to_post_number (einschließlich) oder, wenn leer, für
+-- alle folgenden, auch neue. Eine Szene kann mehrere Phasen haben.
 alter table content_locks add column if not exists from_post_number int;
-create unique index if not exists content_locks_target
-  on content_locks (scene_id, coalesce(post_id, ''));
+alter table content_locks add column if not exists to_post_number int;
+drop index if exists content_locks_target;
+create unique index if not exists content_locks_target2
+  on content_locks (scene_id, coalesce(post_id, ''), coalesce(from_post_number, 0));
 create index if not exists content_locks_post on content_locks (post_id);
 
 -- Ein Post lässt sich schon beim Schreiben verstecken: Die Sperre wird VOR dem
@@ -1757,7 +1760,8 @@ returns boolean language sql security definer stable set search_path = public as
           l.post_id is null
           and (
             l.from_post_number is null
-            or l.from_post_number <= (select p.post_number from posts p where p.id = p_post)
+            or (select p.post_number from posts p where p.id = p_post)
+              between l.from_post_number and coalesce(l.to_post_number, 2147483647)
           )
         )
       )

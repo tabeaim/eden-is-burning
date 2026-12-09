@@ -125,22 +125,19 @@ interface StoreValue extends PersistedState {
   updatePost: (postId: string, content: string, characterId?: string) => void;
   deletePost: (postId: string) => void;
   // Inhalt verstecken: Sperre eines Posts (postId) oder der ganzen Szene (null)
-  // (ohne postId: die Szenen-Sperre – ganz oder ab einem Post)
+  // (ohne postId: die Sperre der ganzen Szene; Phasen über phasesOf/phaseAt)
   lockOf: (sceneId: string, postId: string | null) => ContentLock | undefined;
+  phasesOf: (sceneId: string) => ContentLock[];
+  phaseAt: (sceneId: string, postNumber: number) => ContentLock | undefined;
   // Ist der Post vor mir versteckt (eigene Sperre, ganze Szene oder Phase)? Ohne
   // Post: ist die ganze Szene vor mir versteckt? Liefert die Sperre.
   lockedForMe: (sceneId: string, post?: Pick<Post, "id" | "post_number">) => ContentLock | undefined;
   canLock: (sceneId: string, postId: string | null) => boolean;
   // Darf ich einen neuen Post schon beim Schreiben verstecken?
   canLockNewPost: boolean;
-  // Leere Liste hebt die Sperre auf. `fromPostNumber` (nur ohne postId): Phasensperre
-  setLock: (
-    sceneId: string,
-    postId: string | null,
-    hiddenFrom: string[],
-    message: string,
-    fromPostNumber?: number | null,
-  ) => void;
+  // Leere Liste hebt die Sperre auf. Ziel: ein Post, die ganze Szene (nichts
+  // angegeben), eine bestehende Sperre (lockId) oder eine neue Phase (from, to)
+  setLock: (sceneId: string, hiddenFrom: string[], message: string, target: LockTarget) => void;
   // Entwürfe für Antworten: nur für die Person sichtbar, die sie geschrieben hat
   drafts: PostDraft[];
   saveDraft: (sceneId: string, characterId: string, content: string, draftId?: string) => void;
@@ -353,6 +350,13 @@ const NO_POSTS: Post[] = [];
 // Inhalt verstecken: vorerst dürfen nur Admins Posts und Szenen sperren
 const LOCKS_ADMIN_ONLY = true;
 
+export interface LockTarget {
+  postId?: string | null;
+  lockId?: string;
+  from?: number | null;
+  to?: number | null;
+}
+
 export interface NewPostLock {
   hiddenFrom: string[];
   message: string;
@@ -362,7 +366,8 @@ export interface NewPostLock {
 export function lockCovers(l: ContentLock, p: Pick<Post, "id" | "scene_id" | "post_number">): boolean {
   if (l.scene_id !== p.scene_id) return false;
   if (l.post_id) return l.post_id === p.id;
-  return l.from_post_number == null || p.post_number >= l.from_post_number;
+  if (l.from_post_number == null) return true;
+  return p.post_number >= l.from_post_number && (l.to_post_number == null || p.post_number <= l.to_post_number);
 }
 
 const POST_HEAD = "id,scene_id,character_id,post_number,created_at";
@@ -1224,7 +1229,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Schlüssel mit Phasenbeginn: wird die Phase nach hinten verschoben, kommen
     // die freigewordenen Posts auch neu
-    const now = new Map(myLocks.map((l) => [`${l.id}@${l.from_post_number ?? ""}`, l.scene_id]));
+    const now = new Map(
+      myLocks.map((l) => [`${l.id}@${l.from_post_number ?? ""}-${l.to_post_number ?? ""}`, l.scene_id]),
+    );
     const reload = new Set<string>();
     for (const [id, sceneId] of lockKeys.current) if (!now.has(id)) reload.add(sceneId);
     lockKeys.current = now;
@@ -1421,6 +1428,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 scene_id: sceneId,
                 post_id: post.id,
                 from_post_number: null,
+                to_post_number: null,
                 hidden_from: [...new Set(lock.hiddenFrom)],
                 message: lock.message.trim() || null,
                 created_by: currentPlayer?.id ?? null,
@@ -2091,10 +2099,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   // --- Inhalt verstecken (schema-content-locks.sql) ---
+  // Sperre eines Posts; ohne postId die Sperre der ganzen Szene (Phasen: phasesOf)
   const lockOf = useCallback(
     (sceneId: string, postId: string | null) =>
-      state.contentLocks.find((l) => l.scene_id === sceneId && (l.post_id ?? null) === postId),
+      state.contentLocks.find(
+        (l) =>
+          l.scene_id === sceneId && (postId ? l.post_id === postId : !l.post_id && l.from_post_number == null),
+      ),
     [state.contentLocks],
+  );
+  // Phasensperren einer Szene, nach Beginn sortiert
+  const phasesOf = useCallback(
+    (sceneId: string) =>
+      state.contentLocks
+        .filter((l) => l.scene_id === sceneId && !l.post_id && l.from_post_number != null)
+        .sort((a, b) => (a.from_post_number ?? 0) - (b.from_post_number ?? 0)),
+    [state.contentLocks],
+  );
+  // Phase, in der dieser Post (nach Nummer) liegt
+  const phaseAt = useCallback(
+    (sceneId: string, postNumber: number) =>
+      phasesOf(sceneId).find(
+        (l) =>
+          postNumber >= (l.from_post_number ?? 0) && (l.to_post_number == null || postNumber <= l.to_post_number),
+      ),
+    [phasesOf],
   );
   const lockedForMe = useCallback(
     (sceneId: string, post?: Pick<Post, "id" | "post_number">) =>
@@ -2114,7 +2143,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Vorerst nur für Admins (wie can_lock in schema-content-locks.sql); später
       // wieder auch Autor*innen bzw. Mitspielende
       if (LOCKS_ADMIN_ONLY) return false;
-      const existing = state.contentLocks.find((l) => l.scene_id === sceneId && (l.post_id ?? null) === postId);
+      const existing = lockOf(sceneId, postId);
       if (existing?.hidden_from.includes(currentPlayer.id)) return false;
       if (postId) {
         const post = state.posts.find((p) => p.id === postId);
@@ -2123,22 +2152,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const scene = state.scenes.find((x) => x.id === sceneId);
       return !!scene && scene.participant_ids.some(canWriteAs);
     },
-    [currentPlayer, state.contentLocks, state.posts, state.scenes, canWriteAs],
+    [currentPlayer, lockOf, state.posts, state.scenes, canWriteAs],
   );
   const setLock = useCallback(
-    (sceneId: string, postId: string | null, hiddenFrom: string[], message: string, fromPostNumber: number | null = null) => {
+    (sceneId: string, hiddenFrom: string[], message: string, target: LockTarget) => {
       setState((s) => {
-        const existing = s.contentLocks.find((l) => l.scene_id === sceneId && (l.post_id ?? null) === postId);
+        const existing = target.lockId
+          ? s.contentLocks.find((l) => l.id === target.lockId)
+          : target.postId
+            ? s.contentLocks.find((l) => l.scene_id === sceneId && l.post_id === target.postId)
+            : target.from == null
+              ? s.contentLocks.find((l) => l.scene_id === sceneId && !l.post_id && l.from_post_number == null)
+              : undefined; // neue Phase
         if (hiddenFrom.length === 0) {
           if (!existing) return s;
           persist("removeLock", supabase.from("content_locks").delete().eq("id", existing.id));
           return { ...s, contentLocks: s.contentLocks.filter((l) => l.id !== existing.id) };
         }
+        const postId = target.postId ?? null;
         const lock: ContentLock = {
           id: existing?.id ?? uid("lock"),
           scene_id: sceneId,
           post_id: postId,
-          from_post_number: postId ? null : fromPostNumber,
+          from_post_number: postId ? null : (target.from ?? null),
+          to_post_number: postId || target.from == null ? null : (target.to ?? null),
           hidden_from: [...new Set(hiddenFrom)],
           message: message.trim() || null,
           created_by: existing?.created_by ?? currentPlayer?.id ?? null,
@@ -2929,6 +2966,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updatePost,
       deletePost,
       lockOf,
+      phasesOf,
+      phaseAt,
       lockedForMe,
       canLock,
       setLock,
@@ -3072,6 +3111,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updatePost,
       deletePost,
       lockOf,
+      phasesOf,
+      phaseAt,
       lockedForMe,
       canLock,
       setLock,

@@ -29,7 +29,7 @@ import { AuTag } from "@/components/SceneCard";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { LockDialog, LockedOverlay, LockNote } from "@/components/ContentLock";
 import { CharacterSelect } from "@/components/CharacterSelect";
-import type { Character, Post, PostDraft, Scene } from "@/lib/types";
+import type { Character, ContentLock, Post, PostDraft, Scene } from "@/lib/types";
 import { useCharacterIn } from "@/lib/use-versions";
 import { characterIn } from "@/lib/versions";
 import { RichText } from "@/components/RichText";
@@ -301,14 +301,13 @@ export default function ScenePage({
   // Inhalt verstecken: ist die ganze Szene vor mir versteckt, steht statt der Posts
   // das Overlay da (und antworten geht nicht); sonst sehen alle anderen, vor wem
   const sceneLockedForMe = store.lockedForMe(scene.id);
-  // Phasensperre: ab einem Post für mich versteckt – davor normal lesbar, danach
-  // ein Overlay (und antworten geht nicht, die eigenen Posts wären ja versteckt)
-  const sceneLevelLock = store.lockOf(scene.id, null);
-  const phaseFrom = sceneLevelLock?.from_post_number ?? null;
-  const phaseLockedForMe =
-    phaseFrom != null && currentPlayer && sceneLevelLock?.hidden_from.includes(currentPlayer.id)
-      ? sceneLevelLock
-      : undefined;
+  // Phasensperren: die Posts darin stehen einzeln da, für Ausgesperrte jeweils
+  // mit Overlay. Läuft eine Phase noch (ohne Ende), geht antworten für sie nicht –
+  // die eigenen Posts wären ja versteckt.
+  const phases = store.phasesOf(scene.id);
+  const phaseLockedForMe = phases.find(
+    (l) => l.to_post_number == null && !!currentPlayer && l.hidden_from.includes(currentPlayer.id),
+  );
   const canReply =
     scene.status === "active" &&
     !!currentPlayer &&
@@ -318,16 +317,29 @@ export default function ScenePage({
   const sceneId = scene.id;
   const participantIds = scene.participant_ids;
 
-  const pages = paginate(
-    postsLoading || sceneLockedForMe
-      ? []
-      : phaseLockedForMe && phaseFrom != null
-        ? posts.filter((p) => p.post_number < phaseFrom)
-        : posts,
+  const pages = paginate(postsLoading || sceneLockedForMe ? [] : posts);
+  // Trennlinien: vor dem ersten und nach dem letzten Post jeder Phase
+  const phaseStart = new Map<string, ContentLock>();
+  const phaseEnd = new Map<string, ContentLock>();
+  for (const l of phases) {
+    const inside = posts.filter(
+      (p) =>
+        p.post_number >= (l.from_post_number ?? 0) && (l.to_post_number == null || p.post_number <= l.to_post_number),
+    );
+    if (inside[0]) phaseStart.set(inside[0].id, l);
+    if (l.to_post_number != null && inside.length) phaseEnd.set(inside[inside.length - 1].id, l);
+  }
+  const phaseLine = (l: ContentLock, end: boolean) => (
+    <div className={`flex items-center gap-3 ${end ? "mt-5" : "mb-5"}`}>
+      <div className="h-px flex-1 border-t border-dashed border-accent/50" />
+      {end ? (
+        <span className="text-[0.75rem] text-text-tertiary">Ende der Sperre</span>
+      ) : (
+        <LockNote lock={l} />
+      )}
+      <div className="h-px flex-1 border-t border-dashed border-accent/50" />
+    </div>
   );
-  // Für alle anderen: Trennlinie vor dem ersten Post der Phase
-  const phaseStartId =
-    phaseFrom != null && !phaseLockedForMe ? posts.find((p) => p.post_number >= phaseFrom)?.id : undefined;
   const safePage = Math.min(page, pages.length - 1);
   const pagePosts = pages[safePage] ?? [];
 
@@ -406,16 +418,7 @@ export default function ScenePage({
               id={`post-${post.id}`}
               className={`scroll-mt-24 ${i > 0 ? "mt-7 pt-7 border-t border-accent/40" : "pt-2"}`}
             >
-              {post.id === phaseStartId && sceneLevelLock && (
-                <div className="mb-5 flex items-center gap-3">
-                  <div className="h-px flex-1 border-t border-dashed border-accent/50" />
-                  <LockNote
-                    lock={sceneLevelLock}
-                    onEdit={store.canLock(scene.id, null) ? () => setLockingScene(true) : undefined}
-                  />
-                  <div className="h-px flex-1 border-t border-dashed border-accent/50" />
-                </div>
-              )}
+              {phaseStart.has(post.id) && phaseLine(phaseStart.get(post.id)!, false)}
               <PostRow
                 post={post}
                 character={c}
@@ -426,21 +429,11 @@ export default function ScenePage({
                 myChars={myChars}
                 extras={extras}
               />
+              {phaseEnd.has(post.id) && phaseLine(phaseEnd.get(post.id)!, true)}
             </div>
           );
         })}
       </div>
-
-      {/* Phasensperre: unter dem letzten sichtbaren Post (auf der letzten Seite) */}
-      {phaseLockedForMe && !postsLoading && lastPage && (
-        <div className={pagePosts.length > 0 ? "mt-7 border-t border-accent/40 pt-7" : ""}>
-          <LockedOverlay
-            lock={phaseLockedForMe}
-            phase
-            onEdit={store.isAdmin ? () => setLockingScene(true) : undefined}
-          />
-        </div>
-      )}
 
       {postsLoading && !sceneLockedForMe && <p className="py-10 text-center text-[0.875rem] text-text-tertiary">Posts werden geladen …</p>}
 
@@ -935,6 +928,7 @@ function PostRow({
     updateScene,
     updateCharacter,
     lockOf,
+    phaseAt,
     lockedForMe,
     canLock,
   } = useStore();
@@ -943,7 +937,7 @@ function PostRow({
   const myLock = post.hidden ? lockedForMe(post.scene_id, post) : undefined;
   const postLock = lockOf(post.scene_id, post.id);
   // beginnt hier eine Phasensperre? (Augen-Symbol dann ebenfalls orange)
-  const phaseHere = lockOf(post.scene_id, null)?.from_post_number === post.post_number;
+  const phaseHere = !!phaseAt(post.scene_id, post.post_number);
   const mayLock = canLock(post.scene_id, post.id);
   const [locking, setLocking] = useState(false);
   // Drehbuch-Format: der Post besteht aus Regie- und Dialogzeilen (siehe lib/script.ts)
