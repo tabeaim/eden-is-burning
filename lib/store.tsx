@@ -204,7 +204,9 @@ interface StoreValue extends PersistedState {
   // an, falls `targetId` noch keine hat – dann ist `targetId` Chapter 1). Die
   // Szene übernimmt das AU der Oberszene.
   // `afterId`: direkt hinter dieses Chapter statt ans Ende (die folgenden rücken auf)
-  addChapter: (targetId: string, sceneId: string, afterId?: string) => void;
+  // `byDate`: entsteht dabei eine neue Oberszene, die beiden Szenen nach
+  // In-Game-Datum ordnen (zwei bestehende Szenen zusammenfügen)
+  addChapter: (targetId: string, sceneId: string, afterId?: string, byDate?: boolean) => void;
   // „Ab hier neues Chapter": legt eine neue Szene als Chapter direkt hinter der
   // Szene an und verschiebt den Post und alle danach dorthin
   // (schema-scene-split.sql). Gibt die ID der neuen Szene zurück.
@@ -2010,7 +2012,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addChapter = useCallback(
-    (targetId: string, sceneId: string, afterId?: string) => {
+    (targetId: string, sceneId: string, afterId?: string, byDate?: boolean) => {
       const { scenes } = stateRef.current;
       const target = scenes.find((sc) => sc.id === targetId);
       const scene = scenes.find((sc) => sc.id === sceneId);
@@ -2054,6 +2056,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ? { au: target.au ?? false, au_name: target.au_name ?? null }
           : {}),
       });
+      // neue Oberszene aus zwei Szenen: die frühere wird Chapter 1
+      if (byDate && !target.story_id && compareInplay(scene, target) < 0) {
+        patches.set(target.id, { ...patches.get(target.id), chapter_no: 2 });
+        patches.set(scene.id, { ...patches.get(scene.id), chapter_no: 1 });
+      }
       patchScenes(patches);
     },
     [currentPlayer, mutate, patchScenes, tidyStory],

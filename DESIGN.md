@@ -132,7 +132,12 @@ einzeln gelistet; die Oberszene hat einen eigenen Titel für alles
   Oberszene › Chapter 1 · Chapter 2 …, das aktuelle orange. Die Oberszene klappt
   über dem Szenenkopf ihre Übersicht auf (`StoryPanelSlot`): Titel und
   Zusammenfassung ändern, Chapters umsortieren, lösen, weitere Szenen anhängen.
-- **„Neues Chapter"** (Zeitsprung): Knopf nur unter den Posts, auch bei geschlossenen Szenen (Beteiligte, Admins) →
+- **Chapter-Menü:** Knopf „Chapter“ nur unter den Posts, auch bei geschlossenen
+  Szenen (Beteiligte, Admins). Klappt `ChapterMenu` auf: „Neues Chapter
+  erstellen“ oder eine bestehende Szene per Titelsuche anhängen. Haben beide
+  noch keine Oberszene, entsteht eine, die frühere Szene (In-Game-Datum) wird
+  Chapter 1; sonst kommt die Szene ans Ende.
+- **„Neues Chapter erstellen“** (Zeitsprung) →
   `/szenen/neu?chapter=<id>`: Ort, Datum, Besetzung, AU, TW und Format sind
   übernommen; die bisherige Szene lässt sich dabei abschließen (Standard: an).
 - **Bearbeiten:** Im Szenen-Panel „Chapter" – an eine beliebige andere Szene

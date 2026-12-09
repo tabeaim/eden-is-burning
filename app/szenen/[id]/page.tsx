@@ -20,7 +20,7 @@ import { SignatureText, signatureAlign } from "@/components/SignatureText";
 import { SceneAvatarToggle, SceneCharacterCard } from "@/components/SceneCharacterCard";
 import { SceneEditPanel } from "@/components/SceneEditPanel";
 import { StatusBadge } from "@/components/StatusBadge";
-import { SplitChapterBox, STORY_PANEL_EVENT, StoryPanelSlot } from "@/components/Chapters";
+import { ChapterMenu, SplitChapterBox, STORY_PANEL_EVENT, StoryPanelSlot } from "@/components/Chapters";
 import { Icon } from "@/components/Icon";
 import { CharacterBubble, LocationBubble } from "@/components/Bubble";
 import { PHONE_AREA } from "@/lib/phone";
@@ -111,6 +111,8 @@ export default function ScenePage({
   }
   // Antwortfeld erscheint erst nach Klick auf „Antworten"
   const [replyOpen, setReplyOpen] = useState(false);
+  // Chapter-Menü unter den Posts: neue Szene als Chapter oder bestehende anhängen
+  const [chapterMenu, setChapterMenu] = useState(false);
   const [closing, setClosing] = useState(false);
   // Dialog „Szene verstecken"
   const [lockingScene, setLockingScene] = useState(false);
@@ -529,7 +531,7 @@ export default function ScenePage({
       )}
 
       {/* Aktionen unten wiederholt (wie im Szenenkopf) */}
-      {/* „Neues Chapter" (Zeitsprung) steht nur hier unten, auch bei geschlossenen Szenen */}
+      {/* Chapter-Menü (Zeitsprung) steht nur hier unten, auch bei geschlossenen Szenen */}
       {(scene.status === "active" ? canReply || isParticipant : store.chaptersReady && (isParticipant || store.isAdmin)) && (
         <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
           {scene.status === "active" && canReply && !replyOpen && (
@@ -556,12 +558,19 @@ export default function ScenePage({
             </button>
           )}
           {store.chaptersReady && (isParticipant || store.isAdmin) && (
-            <Link href={`/szenen/neu?chapter=${scene.id}`} className={actionBtn} title="Zeitsprung – neue Szene als nächstes Chapter">
-              <Icon name="book" size={14} /> Neues Chapter
-            </Link>
+            <button
+              onClick={() => setChapterMenu((o) => !o)}
+              aria-expanded={chapterMenu}
+              className={actionBtn}
+              title="Neues Chapter anlegen oder eine bestehende Szene anhängen"
+            >
+              <Icon name="book" size={14} /> Chapter
+              <Icon name="chevron-right" size={12} className={`transition-transform ${chapterMenu ? "-rotate-90" : "rotate-90"}`} />
+            </button>
           )}
         </div>
       )}
+      {chapterMenu && <ChapterMenu scene={scene} onClose={() => setChapterMenu(false)} />}
       </SceneAvatarToggle.Provider>
     </div>
   );

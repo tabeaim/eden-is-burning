@@ -321,3 +321,53 @@ export function SplitChapterBox({
     </div>
   );
 }
+
+// Chapter-Menü unter den Posts: eine neue Szene als nächstes Chapter anlegen
+// (Zeitsprung) oder eine bestehende Szene als Chapter anhängen. Hat die Szene
+// noch keine Oberszene, entsteht eine – die beiden Szenen nach In-Game-Datum
+// geordnet.
+export function ChapterMenu({ scene, onClose }: { scene: Scene; onClose: () => void }) {
+  const { addChapter, storyOf, scenes } = useStore();
+  const [done, setDone] = useState<string | null>(null);
+  const story = storyOf(scene);
+  const added = scenes.find((s) => s.id === done);
+
+  return (
+    <div className="mt-3 flex flex-col gap-4 rounded-xl border border-border-subtle bg-bg-surface p-4 text-[0.875rem] text-text-secondary">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span>Eine neue Szene nach einem Zeitsprung – Ort, Besetzung und AU werden übernommen.</span>
+        <Link href={`/szenen/neu?chapter=${scene.id}`} className={smallBtn}>
+          <Icon name="book" size={14} /> Neues Chapter erstellen
+        </Link>
+      </div>
+      <div className="border-t border-border-subtle pt-4">
+        Bestehende Szene als Chapter anhängen
+        <div className="mt-1">
+          <SceneSearchField
+            exclude={(s) => s.id === scene.id || (!!story && s.story_id === story.id)}
+            onPick={(id) => {
+              addChapter(scene.id, id, undefined, true);
+              setDone(id);
+            }}
+            placeholder="Szenentitel eintippen …"
+          />
+        </div>
+        <p className="mt-1 text-[0.8125rem] text-text-tertiary">
+          {story
+            ? `Sie kommt ans Ende von „${story.title.toLowerCase()}“ und übernimmt deren AU.`
+            : "Beide Szenen werden Chapters einer neuen Oberszene, nach In-Game-Datum geordnet. Titel und Reihenfolge lassen sich danach über die Oberszene über dem Titel ändern."}
+        </p>
+        {added && (
+          <p className="mt-2 text-accent">
+            „{added.title.toLowerCase()}“ ist jetzt Chapter {added.chapter_no}.
+          </p>
+        )}
+      </div>
+      <div className="flex justify-end">
+        <button type="button" onClick={onClose} className="px-2 text-[0.8125rem] text-text-tertiary hover:text-text-primary">
+          Schließen
+        </button>
+      </div>
+    </div>
+  );
+}
