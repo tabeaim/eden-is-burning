@@ -529,9 +529,10 @@ export default function ScenePage({
       )}
 
       {/* Aktionen unten wiederholt (wie im Szenenkopf) */}
-      {scene.status === "active" && (canReply || isParticipant) && (
+      {/* „Neues Chapter" (Zeitsprung) steht nur hier unten, auch bei geschlossenen Szenen */}
+      {(scene.status === "active" ? canReply || isParticipant : store.chaptersReady && (isParticipant || store.isAdmin)) && (
         <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
-          {canReply && !replyOpen && (
+          {scene.status === "active" && canReply && !replyOpen && (
             <button
               onClick={() => openReply()}
               title={myTurn ? "Du bist am Zug" : undefined}
@@ -544,12 +545,12 @@ export default function ScenePage({
               <Icon name="message" size={14} /> Antworten
             </button>
           )}
-          {(myTurn || (store.isAdmin && !!turnId)) && scene.participant_ids.length > 2 && (
+          {scene.status === "active" && (myTurn || (store.isAdmin && !!turnId)) && scene.participant_ids.length > 2 && (
             <button onClick={passTurn} className={actionBtn} title="Zug weitergeben">
               <Icon name="arrow-right" size={14} /> Weitergeben
             </button>
           )}
-          {isParticipant && (
+          {scene.status === "active" && isParticipant && (
             <button onClick={startClosing} className={actionBtn}>
               <Icon name="check" size={14} /> Beenden
             </button>
@@ -605,7 +606,6 @@ function SceneHeader({
     canLock,
     lockOf,
     lockedForMe,
-    chaptersReady,
   } = useStore();
   const character = useCharacterIn(scene);
   // Glocke: Szenen ohne eigenen Main Character lassen sich abonnieren (dann
@@ -713,17 +713,6 @@ function SceneHeader({
           <Icon name="check" size={14} /> Beenden
         </button>
       )}
-      {/* Zeitsprung: neue Szene als nächstes Chapter */}
-      {chaptersReady && (isParticipant || isAdmin) && (
-        <Link
-          href={`/szenen/neu?chapter=${scene.id}`}
-          // bei aktiven Szenen steht er am Handy unten bei den Posts
-          className={`${scene.status === "active" ? "max-md:hidden " : ""}${btn}`}
-          title="Zeitsprung – neue Szene als nächstes Chapter"
-        >
-          <Icon name="book" size={14} /> Neues Chapter
-        </Link>
-      )}
       {scene.status === "closed" && (isParticipant || isAdmin) && (
         <button
           onClick={() => updateScene(scene.id, { status: "active" })}
@@ -734,8 +723,13 @@ function SceneHeader({
       )}
       {/* Bearbeiten: Beteiligte und Admins – auch bei geschlossenen Szenen */}
       {(isParticipant || isAdmin) && (
-        <button onClick={() => setEditing(true)} className={btn}>
-          <Icon name="edit" size={14} /> Bearbeiten
+        <button
+          onClick={() => setEditing(true)}
+          title="Szene bearbeiten"
+          aria-label="Szene bearbeiten"
+          className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-border-subtle bg-white/[0.04] text-text-tertiary hover:bg-white/[0.08] hover:text-text-primary"
+        >
+          <Icon name="edit" size={15} />
         </button>
       )}
       {bell}
