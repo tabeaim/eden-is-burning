@@ -328,6 +328,27 @@ export interface Post {
   // Nur im Browser: Der Text ist noch nicht geladen (`content` ist leer). Beim Start
   // kommen von allen Posts nur die Eckdaten, der Text erst beim Öffnen der Szene.
   partial?: boolean;
+  // Nur im Browser: Der Text ist vor mir versteckt (`ContentLock`) – die Datenbank
+  // liefert ihn nicht aus, `content` bleibt leer.
+  hidden?: boolean;
+}
+
+// Inhalt verstecken (schema-content-locks.sql): ein Post oder – ohne `post_id` –
+// die ganze Szene ist vor bestimmten Spieler*innen verborgen. Sie sehen statt des
+// Texts ein Overlay mit der Grußbotschaft.
+export interface ContentLock {
+  id: string;
+  scene_id: string;
+  post_id: string | null;
+  // Phasensperre (nur ohne post_id): gilt ab diesem Post (einschließlich); leer =
+  // ganze Szene
+  from_post_number?: number | null;
+  // Ende der Phase (einschließlich); leer = offen, gilt auch für neue Posts
+  to_post_number?: number | null;
+  hidden_from: string[]; // Spieler*innen-IDs
+  message: string | null;
+  created_by: string | null;
+  created_at: string;
 }
 
 // Entwurf einer Antwort in einer Szene: hängt unter der Szene, ist aber nur für

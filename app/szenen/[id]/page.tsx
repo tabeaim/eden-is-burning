@@ -8,7 +8,7 @@ import { useMyPhone } from "@/components/phone/PhoneFrame";
 import { use, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useStore, whoseTurn } from "@/lib/store";
+import { useStore, whoseTurn, type NewPostLock } from "@/lib/store";
 import { areaName } from "@/lib/world";
 import { escapeHtml, formatDateTime, formatInplayDate, formatInplayDateShort, renderPost } from "@/lib/format";
 import { countHits, highlightTerm } from "@/lib/highlight";
@@ -27,8 +27,9 @@ import { scenePlace } from "@/lib/chats";
 import { tierOf } from "@/lib/characters";
 import { AuTag } from "@/components/SceneCard";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { LockDialog, LockedOverlay, LockNote } from "@/components/ContentLock";
 import { CharacterSelect } from "@/components/CharacterSelect";
-import type { Character, Post, PostDraft, Scene } from "@/lib/types";
+import type { Character, ContentLock, Post, PostDraft, Scene } from "@/lib/types";
 import { useCharacterIn } from "@/lib/use-versions";
 import { characterIn } from "@/lib/versions";
 import { RichText } from "@/components/RichText";
@@ -110,6 +111,8 @@ export default function ScenePage({
   // Antwortfeld erscheint erst nach Klick auf „Antworten"
   const [replyOpen, setReplyOpen] = useState(false);
   const [closing, setClosing] = useState(false);
+  // Dialog „Szene verstecken"
+  const [lockingScene, setLockingScene] = useState(false);
   // Entwurf, der gerade im Antwortfeld weitergeschrieben wird
   const [draftId, setDraftId] = useState<string | null>(null);
   // große Avatare neben den Posts und Signaturen wegklappen (nur am Desktop),
@@ -295,11 +298,48 @@ export default function ScenePage({
   // wer mit einem neuen Charakter schreibt, steigt damit in die Szene ein.
   // Über das Suchfeld erreichbar: alle Statist*innen (jede*r darf sie bespielen)
   const extras = store.npcs.filter((c) => tierOf(c) === "extra" && !myChars.includes(c));
-  const canReply = scene.status === "active" && !!currentPlayer && myChars.length + extras.length > 0;
+  // Inhalt verstecken: ist die ganze Szene vor mir versteckt, steht statt der Posts
+  // das Overlay da (und antworten geht nicht); sonst sehen alle anderen, vor wem
+  const sceneLockedForMe = store.lockedForMe(scene.id);
+  // Phasensperren: die Posts darin stehen einzeln da, für Ausgesperrte jeweils
+  // mit Overlay. Läuft eine Phase noch (ohne Ende), geht antworten für sie nicht –
+  // die eigenen Posts wären ja versteckt.
+  const phases = store.phasesOf(scene.id);
+  const phaseLockedForMe = phases.find(
+    (l) => l.to_post_number == null && !!currentPlayer && l.hidden_from.includes(currentPlayer.id),
+  );
+  const canReply =
+    scene.status === "active" &&
+    !!currentPlayer &&
+    !sceneLockedForMe &&
+    !phaseLockedForMe &&
+    myChars.length + extras.length > 0;
   const sceneId = scene.id;
   const participantIds = scene.participant_ids;
 
-  const pages = paginate(postsLoading ? [] : posts);
+  const pages = paginate(postsLoading || sceneLockedForMe ? [] : posts);
+  // Trennlinien: vor dem ersten und nach dem letzten Post jeder Phase
+  const phaseStart = new Map<string, ContentLock>();
+  const phaseEnd = new Map<string, ContentLock>();
+  for (const l of phases) {
+    const inside = posts.filter(
+      (p) =>
+        p.post_number >= (l.from_post_number ?? 0) && (l.to_post_number == null || p.post_number <= l.to_post_number),
+    );
+    if (inside[0]) phaseStart.set(inside[0].id, l);
+    if (l.to_post_number != null && inside.length) phaseEnd.set(inside[inside.length - 1].id, l);
+  }
+  const phaseLine = (l: ContentLock, end: boolean) => (
+    <div className={`flex items-center gap-3 ${end ? "mt-5" : "mb-5"}`}>
+      <div className="h-px flex-1 border-t border-dashed border-accent/50" />
+      {end ? (
+        <span className="text-[0.75rem] text-text-tertiary">Ende der Sperre</span>
+      ) : (
+        <LockNote lock={l} />
+      )}
+      <div className="h-px flex-1 border-t border-dashed border-accent/50" />
+    </div>
+  );
   const safePage = Math.min(page, pages.length - 1);
   const pagePosts = pages[safePage] ?? [];
 
@@ -347,10 +387,21 @@ export default function ScenePage({
         closing={closing}
         setClosing={setClosing}
         search={search}
+        onLock={() => setLockingScene(true)}
       />
 
       {/* Trennlinie zur Seite */}
       <div className="border-b border-border-subtle mb-4" />
+
+      {lockingScene && <LockDialog sceneId={scene.id} onClose={() => setLockingScene(false)} />}
+
+      {sceneLockedForMe && (
+        <LockedOverlay
+          lock={sceneLockedForMe}
+          scene
+          onEdit={store.isAdmin ? () => setLockingScene(true) : undefined}
+        />
+      )}
 
 
       {/* Trefferleiste der Post-Text-Suche */}
@@ -367,6 +418,7 @@ export default function ScenePage({
               id={`post-${post.id}`}
               className={`scroll-mt-24 ${i > 0 ? "mt-7 pt-7 border-t border-accent/40" : "pt-2"}`}
             >
+              {phaseStart.has(post.id) && phaseLine(phaseStart.get(post.id)!, false)}
               <PostRow
                 post={post}
                 character={c}
@@ -377,12 +429,13 @@ export default function ScenePage({
                 myChars={myChars}
                 extras={extras}
               />
+              {phaseEnd.has(post.id) && phaseLine(phaseEnd.get(post.id)!, true)}
             </div>
           );
         })}
       </div>
 
-      {postsLoading && <p className="py-10 text-center text-[0.875rem] text-text-tertiary">Posts werden geladen …</p>}
+      {postsLoading && !sceneLockedForMe && <p className="py-10 text-center text-[0.875rem] text-text-tertiary">Posts werden geladen …</p>}
 
       {/* Seitennavigation bei langen Szenen */}
       {pages.length > 1 && (
@@ -502,6 +555,7 @@ function SceneHeader({
   closing,
   setClosing,
   search,
+  onLock,
 }: {
   scene: Scene;
   activeCharId: string | null;
@@ -513,8 +567,20 @@ function SceneHeader({
   closing: boolean;
   setClosing: (v: boolean) => void;
   search: SceneSearch;
+  onLock: () => void;
 }) {
-  const { updateScene, locationsOf, isAdmin, isSubscribed, setSubscribed, currentPlayer, charactersOf } = useStore();
+  const {
+    updateScene,
+    locationsOf,
+    isAdmin,
+    isSubscribed,
+    setSubscribed,
+    currentPlayer,
+    charactersOf,
+    canLock,
+    lockOf,
+    lockedForMe,
+  } = useStore();
   const character = useCharacterIn(scene);
   // Glocke: Szenen ohne eigenen Main Character lassen sich abonnieren (dann
   // zählen sie im Menü mit und klingeln). Mit eigenem Charakter ohnehin.
@@ -636,9 +702,28 @@ function SceneHeader({
         </button>
       )}
       {bell}
+      {/* Inhalt der ganzen Szene vor bestimmten Spieler*innen verstecken */}
+      {canLock(scene.id, null) && (
+        <button
+          onClick={onLock}
+          title={lockOf(scene.id, null) ? "Versteckt – ändern, vor wem" : "Szene vor bestimmten Spieler*innen verstecken"}
+          aria-label="Szene verstecken"
+          className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-border-subtle bg-white/[0.04] hover:bg-white/[0.08] ${
+            lockOf(scene.id, null) ? "text-accent" : "text-text-tertiary hover:text-text-primary"
+          }`}
+        >
+          <Icon name="eye-off" size={15} />
+        </button>
+      )}
       <SceneSearchToggle search={search} />
     </div>
   );
+  // Szene versteckt: Hinweis für alle anderen, vor wem – unter den Knöpfen
+  const sceneLock = lockOf(scene.id, null);
+  const lockNote = (className: string) =>
+    sceneLock && !lockedForMe(scene.id) ? (
+      <LockNote lock={sceneLock} onEdit={canLock(scene.id, null) ? onLock : undefined} className={className} />
+    ) : null;
 
   return (
     <div className="mb-6">
@@ -713,10 +798,16 @@ function SceneHeader({
             · <AuTag scene={scene} />
           </span>
         )}
+        {/* Desktop: „Versteckt vor …" rechts in derselben Zeile wie Ort und Datum */}
+        {lockNote("ml-auto max-md:hidden")}
       </div>
 
       {/* Am Handy: Buttons unter Ort und Datum */}
-      <div className="mt-3 md:hidden">{actions}</div>
+      {/* Handy: Hinweis links in derselben Zeile wie die Knöpfe, spart eine Zeile */}
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2 md:hidden">
+        {lockNote("mr-auto")}
+        {actions}
+      </div>
 
       {/* Beschreibungssatz */}
       {scene.summary && (
@@ -836,7 +927,19 @@ function PostRow({
     myNpcs,
     updateScene,
     updateCharacter,
+    lockOf,
+    phaseAt,
+    lockedForMe,
+    canLock,
   } = useStore();
+  // Inhalt verstecken: vor mir versteckt → Overlay statt Text; sonst ein Hinweis,
+  // vor wem (siehe components/ContentLock.tsx)
+  const myLock = post.hidden ? lockedForMe(post.scene_id, post) : undefined;
+  const postLock = lockOf(post.scene_id, post.id);
+  // beginnt hier eine Phasensperre? (Augen-Symbol dann ebenfalls orange)
+  const phaseHere = !!phaseAt(post.scene_id, post.post_number);
+  const mayLock = canLock(post.scene_id, post.id);
+  const [locking, setLocking] = useState(false);
   // Drehbuch-Format: der Post besteht aus Regie- und Dialogzeilen (siehe lib/script.ts)
   const script = useMemo(() => parseScript(post.content), [post.content]);
   const viewer = useScriptViewer(post.scene_id);
@@ -996,6 +1099,29 @@ function PostRow({
     [post.content, term],
   );
   const card = <SceneCharacterCard character={character} player={player} at={at} />;
+  if (post.hidden) {
+    return (
+      <div className="post-row relative">
+        <div className="mb-1 flex items-center justify-end">
+          <span className="text-[0.75rem] text-text-tertiary">gepostet {formatDateTime(post.created_at)}</span>
+        </div>
+        <div className="post-layout flex flex-col md:flex-row gap-3 md:gap-7 items-start">
+          {card}
+          {locking && <LockDialog sceneId={post.scene_id} post={post} onClose={() => setLocking(false)} />}
+          {myLock ? (
+            // Admins, die sich selbst ausgesperrt haben, können hier wieder entsperren
+            <LockedOverlay lock={myLock} onEdit={isAdmin ? () => setLocking(true) : undefined} />
+          ) : (
+            // Sperre (noch) nicht geladen: neutral, ohne Grußbotschaft
+            <div className="post-box flex-1 min-w-0 py-10 text-center text-[0.875rem] text-text-tertiary">
+              <Icon name="lock" size={16} className="mx-auto mb-2" />
+              Dieser Post ist vor dir versteckt.
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
   const prose = editing ? (
     <div className="flex-1 min-w-0">
       {/* Drehbuch-Posts: die Sprecher*innen stehen an den Zeilen, daher keine Auswahl */}
@@ -1113,6 +1239,15 @@ function PostRow({
 
   return (
     <div className="post-row group/post relative">
+      {locking && <LockDialog sceneId={post.scene_id} post={post} onClose={() => setLocking(false)} />}
+      {postLock && !editing && (
+        // links neben der (nur beim Hovern sichtbaren) Aktionsleiste, immer sichtbar
+        <LockNote
+          lock={postLock}
+          onEdit={mayLock ? () => setLocking(true) : undefined}
+          className={script ? "mb-1" : "absolute left-0 top-0 z-10 h-6"}
+        />
+      )}
       {confirmDelete && (
         <ConfirmDialog
           title="Post löschen?"
@@ -1155,6 +1290,20 @@ function PostRow({
           >
             <Icon name={copied ? "check" : "copy"} size={14} />
           </button>
+          {mayLock && (
+            <button
+              onClick={() => setLocking(true)}
+              title={
+                postLock || phaseHere
+                  ? "Versteckt – ändern, vor wem"
+                  : "Post (oder alles ab hier) vor bestimmten Spieler*innen verstecken"
+              }
+              aria-label="Post verstecken"
+              className={`rounded p-1 hover:bg-white/[0.06] hover:text-accent ${postLock || phaseHere ? "text-accent" : "text-text-tertiary"}`}
+            >
+              <Icon name="eye-off" size={14} />
+            </button>
+          )}
           {canModify && (
             <>
               <button
@@ -1187,7 +1336,7 @@ function PostRow({
 // Post veröffentlichen (aus dem Antwortfeld oder aus einem Entwurf)
 function usePublish(scene: Scene) {
   const { addPost, updateScene, updateCharacter, currentPlayer } = useStore();
-  return (c: Character, html: string) => {
+  return (c: Character, html: string, lock?: NewPostLock) => {
     // Als Statist*in antworten heißt: sie (zeitweise) bespielen
     if (currentPlayer && tierOf(c) === "extra" && !(c.co_owner_ids ?? []).includes(currentPlayer.id)) {
       updateCharacter(c.id, { co_owner_ids: [...(c.co_owner_ids ?? []), currentPlayer.id] });
@@ -1196,7 +1345,7 @@ function usePublish(scene: Scene) {
     if (!scene.participant_ids.includes(c.id)) {
       updateScene(scene.id, { participant_ids: [...scene.participant_ids, c.id] });
     }
-    addPost(scene.id, c.id, html);
+    addPost(scene.id, c.id, html, lock);
     setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }), 50);
   };
 }
@@ -1309,8 +1458,11 @@ function ReplyBox({
   suggestedCharId: string | null;
   onClose: () => void;
 }) {
-  const { character, player, saveDraft, deleteDraft } = useStore();
+  const { character, player, players: lockPlayers, saveDraft, deleteDraft, canLockNewPost } = useStore();
   const publish = usePublish(scene);
+  // Gleich beim Veröffentlichen vor bestimmten Spieler*innen verstecken
+  const [newLock, setNewLock] = useState<NewPostLock>({ hiddenFrom: [], message: "" });
+  const [pickingLock, setPickingLock] = useState(false);
   const [activeCharId, setActiveCharId] = useState<string | null>(draft?.character_id ?? suggestedCharId);
   const [preview, setPreview] = useState<string | null>(null);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -1364,7 +1516,7 @@ function ReplyBox({
     const html = script ? serializeScript(lines) : (editorRef.current?.innerHTML ?? "");
     const text = script ? html : (editorRef.current?.textContent?.trim() ?? "");
     if (!activeChar || !text) return;
-    publish(activeChar, html);
+    publish(activeChar, html, newLock.hiddenFrom.length > 0 ? newLock : undefined);
     if (draft) deleteDraft(draft.id);
     if (editorRef.current) editorRef.current.innerHTML = "";
     onClose();
@@ -1467,13 +1619,40 @@ function ReplyBox({
         </>
       )}
 
+      {pickingLock && (
+        <LockDialog
+          sceneId={scene.id}
+          initial={newLock}
+          onPick={(hiddenFrom, message) => setNewLock({ hiddenFrom, message })}
+          onClose={() => setPickingLock(false)}
+        />
+      )}
       <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
-        <span className="mr-auto text-[0.875rem] text-text-tertiary">
-          {draft
-            ? "Entwurf – nur für dich sichtbar"
-            : script
-              ? ""
-              : "Formatierung wird beim Einfügen übernommen"}
+        <span className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.875rem] text-text-tertiary">
+          {canLockNewPost && (
+            <button
+              onClick={() => setPickingLock(true)}
+              title="Den Post gleich beim Veröffentlichen vor bestimmten Spieler*innen verstecken"
+              className={`inline-flex items-center gap-1 text-[0.8125rem] hover:text-accent ${
+                newLock.hiddenFrom.length > 0 ? "text-accent" : "text-text-tertiary"
+              }`}
+            >
+              <Icon name="eye-off" size={14} />
+              {newLock.hiddenFrom.length > 0
+                ? `Versteckt vor ${newLock.hiddenFrom
+                    .map((id) => lockPlayers.find((p) => p.id === id)?.username)
+                    .filter(Boolean)
+                    .join(", ")}`
+                : "Verstecken vor …"}
+            </button>
+          )}
+          <span>
+            {draft
+              ? "Entwurf – nur für dich sichtbar"
+              : script
+                ? ""
+                : "Formatierung wird beim Einfügen übernommen"}
+          </span>
         </span>
         <button
           onClick={onClose}

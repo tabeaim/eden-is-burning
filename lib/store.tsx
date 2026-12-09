@@ -17,6 +17,7 @@ import type {
   ChatMessage,
   ChatMessageKind,
   ChatScene,
+  ContentLock,
   CapticComment,
   CapticEvent,
   CapticHighlight,
@@ -47,6 +48,8 @@ interface PersistedState {
   scenes: Scene[];
   posts: Post[];
   quotes: SceneQuote[];
+  // Inhalt verstecken: Sperren für Posts und Szenen (schema-content-locks.sql)
+  contentLocks: ContentLock[];
   locations: Location[];
   plots: Plot[];
   chats: Chat[];
@@ -117,9 +120,24 @@ interface StoreValue extends PersistedState {
   // Szene von Hand abonnieren / abbestellen (Glocke im Szenenkopf)
   setSubscribed: (itemId: string, on: boolean) => void;
   // mutations
-  addPost: (sceneId: string, characterId: string, content: string) => void;
+  // `lock`: Post gleich beim Veröffentlichen vor diesen Spieler*innen verstecken
+  addPost: (sceneId: string, characterId: string, content: string, lock?: NewPostLock) => void;
   updatePost: (postId: string, content: string, characterId?: string) => void;
   deletePost: (postId: string) => void;
+  // Inhalt verstecken: Sperre eines Posts (postId) oder der ganzen Szene (null)
+  // (ohne postId: die Sperre der ganzen Szene; Phasen über phasesOf/phaseAt)
+  lockOf: (sceneId: string, postId: string | null) => ContentLock | undefined;
+  phasesOf: (sceneId: string) => ContentLock[];
+  phaseAt: (sceneId: string, postNumber: number) => ContentLock | undefined;
+  // Ist der Post vor mir versteckt (eigene Sperre, ganze Szene oder Phase)? Ohne
+  // Post: ist die ganze Szene vor mir versteckt? Liefert die Sperre.
+  lockedForMe: (sceneId: string, post?: Pick<Post, "id" | "post_number">) => ContentLock | undefined;
+  canLock: (sceneId: string, postId: string | null) => boolean;
+  // Darf ich einen neuen Post schon beim Schreiben verstecken?
+  canLockNewPost: boolean;
+  // Leere Liste hebt die Sperre auf. Ziel: ein Post, die ganze Szene (nichts
+  // angegeben), eine bestehende Sperre (lockId) oder eine neue Phase (from, to)
+  setLock: (sceneId: string, hiddenFrom: string[], message: string, target: LockTarget) => void;
   // Entwürfe für Antworten: nur für die Person sichtbar, die sie geschrieben hat
   drafts: PostDraft[];
   saveDraft: (sceneId: string, characterId: string, content: string, draftId?: string) => void;
@@ -284,6 +302,7 @@ const EMPTY: PersistedState = {
   scenes: [],
   posts: [],
   quotes: [],
+  contentLocks: [],
   locations: [],
   plots: [],
   chats: [],
@@ -301,6 +320,11 @@ const EMPTY: PersistedState = {
 // mehr, daher seitenweise laden. Fehlt die Tabelle noch, bleibt die Liste leer.
 // Die erste Seite liefert die Gesamtzahl mit, die übrigen Seiten laden gleichzeitig.
 async function fetchAll<T>(table: string, columns = "*"): Promise<T[]> {
+  return (await fetchAllOrNull<T>(table, columns)) ?? [];
+}
+
+// Wie fetchAll, aber null, wenn die Tabelle/Ansicht (noch) fehlt
+async function fetchAllOrNull<T>(table: string, columns = "*"): Promise<T[] | null> {
   const PAGE = 1000;
   const page = (from: number, count?: "exact") =>
     supabase
@@ -310,7 +334,7 @@ async function fetchAll<T>(table: string, columns = "*"): Promise<T[]> {
       .order("id", { ascending: true })
       .range(from, from + PAGE - 1);
   const first = await page(0, "exact");
-  if (first.error || !first.data) return [];
+  if (first.error || !first.data) return null;
   const rows = [...(first.data as unknown as T[])];
   const total = first.count ?? rows.length;
   const rest = await Promise.all(
@@ -323,6 +347,29 @@ async function fetchAll<T>(table: string, columns = "*"): Promise<T[]> {
 const NO_POSTS: Post[] = [];
 
 // Posts ohne Text: genug für Zähler, „wer ist dran" und „zuletzt aktiv"
+// Inhalt verstecken: vorerst dürfen nur Admins Posts und Szenen sperren
+const LOCKS_ADMIN_ONLY = true;
+
+export interface LockTarget {
+  postId?: string | null;
+  lockId?: string;
+  from?: number | null;
+  to?: number | null;
+}
+
+export interface NewPostLock {
+  hiddenFrom: string[];
+  message: string;
+}
+
+// Deckt die Sperre diesen Post ab? (eigene, ganze Szene oder ab einem Post)
+export function lockCovers(l: ContentLock, p: Pick<Post, "id" | "scene_id" | "post_number">): boolean {
+  if (l.scene_id !== p.scene_id) return false;
+  if (l.post_id) return l.post_id === p.id;
+  if (l.from_post_number == null) return true;
+  return p.post_number >= l.from_post_number && (l.to_post_number == null || p.post_number <= l.to_post_number);
+}
+
 const POST_HEAD = "id,scene_id,character_id,post_number,created_at";
 
 // Gerade angelegte Chats, deren Zeile noch unterwegs ist – die erste Nachricht
@@ -455,15 +502,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // Lädt alle Welt-Daten (nur für freigeschaltete Nutzer*innen sichtbar; RLS).
   const loadWorld = useCallback(async () => {
-    const [pl, ch, sc, po, lo, qu, pt, chats, chatMessages, chatScenes, calls, capticPosts, capticComments, capticStories, capticEvents, capticHighlights, as] = await Promise.all([
+    const [pl, ch, sc, po, lo, qu, pt, chats, chatMessages, chatScenes, calls, capticPosts, capticComments, capticStories, capticEvents, capticHighlights, as, locks] = await Promise.all([
       supabase.from("players").select("*"),
       supabase.from("characters").select("*"),
       // Szenen, Posts und Zitate seitenweise: seit dem Forum-Import sind es mehr als
       // die 1000 Zeilen, die eine einzelne Abfrage liefert
       fetchAll<Scene>("scenes"),
       // Posts zunächst ohne Text (seit dem Forum-Import wären das rund 16 MB) – den
-      // Text holt loadScenePosts beim Öffnen der Szene
-      fetchAll<Omit<Post, "content">>("posts", POST_HEAD),
+      // Text holt loadScenePosts beim Öffnen der Szene. Die Ansicht post_heads
+      // liefert auch die Eckdaten versteckter Posts (schema-content-locks.sql);
+      // fehlt sie noch, direkt aus posts
+      fetchAllOrNull<Omit<Post, "content">>("post_heads", POST_HEAD).then(
+        (heads) => heads ?? fetchAll<Omit<Post, "content">>("posts", POST_HEAD),
+      ),
       supabase.from("locations").select("*"),
       fetchAll<SceneQuote>("quotes"),
       supabase.from("plots").select("*"),
@@ -478,6 +529,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       fetchAll<CapticHighlight>("captic_highlights"),
       // Tabelle evtl. noch nicht angelegt (schema-app-settings.sql) – dann Standard
       supabase.from("app_settings").select("*"),
+      // fehlt die Tabelle (noch), gibt es eben keine Sperren
+      supabase.from("content_locks").select("*"),
     ]);
     const appRow = (as.data as { key: string; value: AppSettings }[] | null)?.find((r) => r.key === "app");
     if (!as.error) setAppSettings(appRow?.value ?? {});
@@ -493,6 +546,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       posts: po.map((p) => full.get(p.id) ?? { ...p, content: "", partial: true }),
       locations: (lo.data as Location[]) ?? [],
       quotes: qu,
+      contentLocks: (locks.data as ContentLock[] | null) ?? [],
       plots: (pt.data as Plot[]) ?? [],
       chats,
       chatMessages,
@@ -517,12 +571,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const fresh = new Map((data as Post[]).map((p) => [p.id, p]));
+    // Was die Datenbank von dieser Szene nicht liefert, ist vor mir versteckt
+    // (schema-content-locks.sql) – die Eckdaten bleiben, der Text nicht
+    const complete = data.length < 2000;
     setState((s) => ({
       ...s,
       posts: [
-        ...s.posts.filter((p) => !fresh.has(p.id)),
+        ...s.posts
+          .filter((p) => !fresh.has(p.id))
+          .map((p) =>
+            complete && p.scene_id === sceneId ? { ...p, content: "", partial: false, hidden: true } : p,
+          ),
         ...fresh.values(),
       ],
+    }));
+  }, []);
+
+  // Zitate einer Szene frisch holen (nach dem Aufheben einer Sperre)
+  const loadSceneQuotes = useCallback(async (sceneId: string) => {
+    const { data, error } = await supabase.from("quotes").select("*").eq("scene_id", sceneId);
+    if (error || !data) return;
+    setState((s) => ({
+      ...s,
+      quotes: [...s.quotes.filter((q) => q.scene_id !== sceneId), ...(data as SceneQuote[])],
     }));
   }, []);
 
@@ -639,6 +710,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       )
       .on("postgres_changes", { event: "*", schema: "public", table: "quotes" }, (p) =>
         setState((s) => ({ ...s, quotes: applyChange(s.quotes, p) })),
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "content_locks" }, (p) =>
+        setState((s) => ({ ...s, contentLocks: applyChange(s.contentLocks, p) })),
       )
       .on("postgres_changes", { event: "*", schema: "public", table: "players" }, (p) => {
         setState((s) => ({ ...s, players: applyChange(s.players, p) }));
@@ -1128,13 +1202,53 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (playerId: string) => playable.filter((c) => c.player_id === playerId),
     [playable],
   );
+  // Inhalt verstecken: Sperren, die mich aussperren. Was sie abdecken, liefert die
+  // Datenbank ohnehin nicht aus; eine frisch (live) gesetzte Sperre leert hier
+  // sofort auch schon geladene Texte und Zitate.
+  const myLocks = useMemo(
+    () => (myPlayerId ? state.contentLocks.filter((l) => l.hidden_from.includes(myPlayerId)) : []),
+    [state.contentLocks, myPlayerId],
+  );
+  const lockScenes = useMemo(() => new Set(myLocks.map((l) => l.scene_id)), [myLocks]);
+  const shownPosts = useMemo(() => {
+    if (myLocks.length === 0) return state.posts;
+    return state.posts.map((p) =>
+      !p.hidden && lockScenes.has(p.scene_id) && myLocks.some((l) => lockCovers(l, p))
+        ? { ...p, content: "", partial: false, hidden: true }
+        : p,
+    );
+  }, [state.posts, myLocks, lockScenes]);
+  const shownQuotes = useMemo(() => {
+    if (myLocks.length === 0) return state.quotes;
+    const hiddenIds = new Set(shownPosts.filter((p) => p.hidden).map((p) => p.id));
+    return state.quotes.filter((q) => !hiddenIds.has(q.post_id));
+  }, [state.quotes, myLocks, shownPosts]);
+  // Fällt eine Sperre weg (oder werde ich von der Liste genommen), Texte und
+  // Zitate der Szene frisch holen
+  const lockKeys = useRef(new Map<string, string>());
+  useEffect(() => {
+    // Schlüssel mit Phasenbeginn: wird die Phase nach hinten verschoben, kommen
+    // die freigewordenen Posts auch neu
+    const now = new Map(
+      myLocks.map((l) => [`${l.id}@${l.from_post_number ?? ""}-${l.to_post_number ?? ""}`, l.scene_id]),
+    );
+    const reload = new Set<string>();
+    for (const [id, sceneId] of lockKeys.current) if (!now.has(id)) reload.add(sceneId);
+    lockKeys.current = now;
+    for (const sceneId of reload) {
+      loadedScenes.current.delete(sceneId);
+      void loadScenePosts(sceneId);
+      void loadSceneQuotes(sceneId);
+    }
+  }, [myLocks, loadScenePosts, loadSceneQuotes]);
+
   // Posts je Szene (sortiert) und jüngster Post je Szene – einmal pro Postsstand
   // berechnet, statt bei jedem Aufruf alle Posts zu durchsuchen (seit dem
   // Forum-Import sind das Tausende, und Dashboard & Co. fragen jede Szene ab)
   const postIndex = useMemo(() => {
     const byScene = new Map<string, Post[]>();
     const newest = new Map<string, string>();
-    for (const p of state.posts) {
+    for (const p of shownPosts) {
       const list = byScene.get(p.scene_id);
       if (list) list.push(p);
       else byScene.set(p.scene_id, [p]);
@@ -1143,7 +1257,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     for (const list of byScene.values()) list.sort((a, b) => a.post_number - b.post_number);
     return { byScene, newest };
-  }, [state.posts]);
+  }, [shownPosts]);
   const postsOf = useCallback(
     (sceneId: string) => postIndex.byScene.get(sceneId) ?? NO_POSTS,
     [postIndex],
@@ -1164,8 +1278,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [state.players],
   );
   const quotesOf = useCallback(
-    (sceneId: string) => state.quotes.filter((q) => q.scene_id === sceneId),
-    [state.quotes],
+    (sceneId: string) => shownQuotes.filter((q) => q.scene_id === sceneId),
+    [shownQuotes],
   );
   const locationsOf = useCallback(
     (area: string) => state.locations.filter((l) => l.area === area),
@@ -1289,7 +1403,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addPost = useCallback(
-    (sceneId: string, characterId: string, content: string) => {
+    (sceneId: string, characterId: string, content: string, lock?: NewPostLock) => {
       setState((s) => {
         const scenePosts = s.posts.filter((p) => p.scene_id === sceneId);
         const nextNumber =
@@ -1304,7 +1418,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           post_number: nextNumber,
           created_at: new Date().toISOString(),
         };
-        persist("addPost", afterScene(sceneId, () => supabase.from("posts").insert(post)));
+        // Gleich versteckt: erst die Sperre speichern, dann den Post – so steht er
+        // nie ungeschützt in der Datenbank. Scheitert die Sperre, bleibt der Post
+        // unveröffentlicht (Fehlermeldung), statt offen dazustehen.
+        const lockRow: ContentLock | null =
+          lock && lock.hiddenFrom.length > 0
+            ? {
+                id: uid("lock"),
+                scene_id: sceneId,
+                post_id: post.id,
+                from_post_number: null,
+                to_post_number: null,
+                hidden_from: [...new Set(lock.hiddenFrom)],
+                message: lock.message.trim() || null,
+                created_by: currentPlayer?.id ?? null,
+                created_at: post.created_at,
+              }
+            : null;
+        persist(
+          "addPost",
+          afterScene(sceneId, async () => {
+            if (lockRow) {
+              const r = await supabase.from("content_locks").insert(lockRow);
+              if (r.error) return r;
+            }
+            return supabase.from("posts").insert(post);
+          }),
+        );
         // Manuelle Zug-Übergabe nach einem Post wieder aufheben
         const sc = s.scenes.find((x) => x.id === sceneId);
         let scenes = s.scenes;
@@ -1325,10 +1465,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           );
           scenes = scenes.map((x) => (x.id === sceneId ? { ...x, draft: false } : x));
         }
-        return { ...s, posts: [...s.posts, post], scenes };
+        return {
+          ...s,
+          posts: [...s.posts, post],
+          scenes,
+          contentLocks: lockRow ? [...s.contentLocks, lockRow] : s.contentLocks,
+        };
       });
     },
-    [subscribe],
+    [subscribe, currentPlayer],
   );
 
   // Text ändern – und auf Wunsch den Charakter, als der gepostet wurde
@@ -1951,6 +2096,101 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         (c) => c.id === characterId && !c.deleted_at && playsAs(c, currentPlayer.id),
       ),
     [state.characters, currentPlayer],
+  );
+
+  // --- Inhalt verstecken (schema-content-locks.sql) ---
+  // Sperre eines Posts; ohne postId die Sperre der ganzen Szene (Phasen: phasesOf)
+  const lockOf = useCallback(
+    (sceneId: string, postId: string | null) =>
+      state.contentLocks.find(
+        (l) =>
+          l.scene_id === sceneId && (postId ? l.post_id === postId : !l.post_id && l.from_post_number == null),
+      ),
+    [state.contentLocks],
+  );
+  // Phasensperren einer Szene, nach Beginn sortiert
+  const phasesOf = useCallback(
+    (sceneId: string) =>
+      state.contentLocks
+        .filter((l) => l.scene_id === sceneId && !l.post_id && l.from_post_number != null)
+        .sort((a, b) => (a.from_post_number ?? 0) - (b.from_post_number ?? 0)),
+    [state.contentLocks],
+  );
+  // Phase, in der dieser Post (nach Nummer) liegt
+  const phaseAt = useCallback(
+    (sceneId: string, postNumber: number) =>
+      phasesOf(sceneId).find(
+        (l) =>
+          postNumber >= (l.from_post_number ?? 0) && (l.to_post_number == null || postNumber <= l.to_post_number),
+      ),
+    [phasesOf],
+  );
+  const lockedForMe = useCallback(
+    (sceneId: string, post?: Pick<Post, "id" | "post_number">) =>
+      post
+        ? myLocks.find((l) => lockCovers(l, { ...post, scene_id: sceneId }))
+        : myLocks.find((l) => l.scene_id === sceneId && !l.post_id && l.from_post_number == null),
+    [myLocks],
+  );
+  const canLockNewPost = !!currentPlayer && (!!currentPlayer.is_admin || !LOCKS_ADMIN_ONLY);
+  // Post: wer als dessen Charakter schreiben darf; Szene: wer mitspielt; Admins
+  // immer. Wer selbst ausgesperrt ist, ändert die Sperre nicht.
+  const canLock = useCallback(
+    (sceneId: string, postId: string | null) => {
+      if (!currentPlayer) return false;
+      // Admins dürfen alles – auch sich selbst aussperren und wieder entsperren (zum Testen)
+      if (currentPlayer.is_admin) return true;
+      // Vorerst nur für Admins (wie can_lock in schema-content-locks.sql); später
+      // wieder auch Autor*innen bzw. Mitspielende
+      if (LOCKS_ADMIN_ONLY) return false;
+      const existing = lockOf(sceneId, postId);
+      if (existing?.hidden_from.includes(currentPlayer.id)) return false;
+      if (postId) {
+        const post = state.posts.find((p) => p.id === postId);
+        return !!post && canWriteAs(post.character_id);
+      }
+      const scene = state.scenes.find((x) => x.id === sceneId);
+      return !!scene && scene.participant_ids.some(canWriteAs);
+    },
+    [currentPlayer, lockOf, state.posts, state.scenes, canWriteAs],
+  );
+  const setLock = useCallback(
+    (sceneId: string, hiddenFrom: string[], message: string, target: LockTarget) => {
+      setState((s) => {
+        const existing = target.lockId
+          ? s.contentLocks.find((l) => l.id === target.lockId)
+          : target.postId
+            ? s.contentLocks.find((l) => l.scene_id === sceneId && l.post_id === target.postId)
+            : target.from == null
+              ? s.contentLocks.find((l) => l.scene_id === sceneId && !l.post_id && l.from_post_number == null)
+              : undefined; // neue Phase
+        if (hiddenFrom.length === 0) {
+          if (!existing) return s;
+          persist("removeLock", supabase.from("content_locks").delete().eq("id", existing.id));
+          return { ...s, contentLocks: s.contentLocks.filter((l) => l.id !== existing.id) };
+        }
+        const postId = target.postId ?? null;
+        const lock: ContentLock = {
+          id: existing?.id ?? uid("lock"),
+          scene_id: sceneId,
+          post_id: postId,
+          from_post_number: postId ? null : (target.from ?? null),
+          to_post_number: postId || target.from == null ? null : (target.to ?? null),
+          hidden_from: [...new Set(hiddenFrom)],
+          message: message.trim() || null,
+          created_by: existing?.created_by ?? currentPlayer?.id ?? null,
+          created_at: existing?.created_at ?? new Date().toISOString(),
+        };
+        persist("setLock", supabase.from("content_locks").upsert(lock));
+        return {
+          ...s,
+          contentLocks: existing
+            ? s.contentLocks.map((l) => (l.id === existing.id ? lock : l))
+            : [...s.contentLocks, lock],
+        };
+      });
+    },
+    [currentPlayer],
   );
 
   const openChat = useCallback(
@@ -2672,6 +2912,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<StoreValue>(
     () => ({
       ...state,
+      posts: shownPosts,
+      quotes: shownQuotes,
       scenes: visibleScenes,
       players: activePlayers,
       deletedPlayers,
@@ -2723,6 +2965,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addPost,
       updatePost,
       deletePost,
+      lockOf,
+      phasesOf,
+      phaseAt,
+      lockedForMe,
+      canLock,
+      setLock,
+      canLockNewPost,
       drafts,
       saveDraft,
       deleteDraft,
@@ -2810,6 +3059,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       state,
+      shownPosts,
+      shownQuotes,
+      canLockNewPost,
       visibleScenes,
       activePlayers,
       deletedPlayers,
@@ -2858,6 +3110,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addPost,
       updatePost,
       deletePost,
+      lockOf,
+      phasesOf,
+      phaseAt,
+      lockedForMe,
+      canLock,
+      setLock,
       drafts,
       saveDraft,
       deleteDraft,
