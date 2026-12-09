@@ -58,6 +58,21 @@ export function PhoneFrame({
     return () => vv.removeEventListener("resize", fit);
   }, [preview]);
 
+  // Ab sm hat das Gehäuse feste Maße (390×800). Ist das Fenster niedriger,
+  // wird es als Ganzes verkleinert statt nur in der Höhe gestaucht, damit die
+  // Proportionen bleiben. 6.5rem = Wechsel-Leiste oben plus Abstände.
+  useEffect(() => {
+    if (preview) return;
+    const fit = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const zoom = Math.min(1, Math.max(0.4, (window.innerHeight - 6.5 * rem) / 800));
+      ref.current?.style.setProperty("--phone-zoom", zoom.toFixed(3));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [preview]);
+
   const radius = burner
     ? "sm:rounded-[2.75rem_2.75rem_4rem_4rem]"
     : classic
@@ -86,7 +101,7 @@ export function PhoneFrame({
       {/* Gehäuse (nur ab sm sichtbar) */}
       <div
         style={{ ["--frame" as string]: phone.frame }}
-        className={`relative z-10 flex min-h-0 flex-1 flex-col sm:h-[min(800px,calc(100dvh-6.5rem))] sm:flex-none ${burner ? "sm:w-[330px]" : "sm:w-[390px]"} sm:bg-[var(--frame)] sm:shadow-2xl sm:shadow-black/70 sm:ring-1 sm:ring-white/10 ${radius} ${
+        className={`relative z-10 flex min-h-0 flex-1 flex-col sm:h-[800px] ${preview ? "" : "sm:[zoom:var(--phone-zoom,1)]"} sm:flex-none ${burner ? "sm:w-[330px]" : "sm:w-[390px]"} sm:bg-[var(--frame)] sm:shadow-2xl sm:shadow-black/70 sm:ring-1 sm:ring-white/10 ${radius} ${
           burner ? "sm:px-[20px]" : classic ? "sm:px-[9px]" : phone.model === "punch" ? "sm:p-[5px]" : "sm:p-[8px]"
         }`}
       >
