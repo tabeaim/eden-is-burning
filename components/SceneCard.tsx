@@ -211,11 +211,21 @@ export function SceneCard({
       <SceneMatch scene={scene} size={38} />
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="font-serif text-[1rem] text-text-primary leading-tight">
-            <Link href={href ?? sceneHref(scene)} className={STRETCHED}>
+          {/* Chapter einer Oberszene: kleines Etikett direkt hinter dem Titel. Titel
+              und Etikett bleiben in einer Zeile – ein langer Titel wird mit …
+              gekürzt (ganz im Tooltip), das Etikett bleibt immer sichtbar */}
+          <h3
+            className={`font-serif text-[1rem] text-text-primary leading-tight ${
+              scene.story_id ? "flex min-w-0 items-center" : ""
+            }`}
+          >
+            <Link
+              href={href ?? sceneHref(scene)}
+              title={scene.story_id ? scene.title : undefined}
+              className={`${STRETCHED} ${scene.story_id ? "min-w-0 truncate" : ""}`}
+            >
               {scene.title.toLowerCase()}
             </Link>
-            {/* Chapter einer Oberszene: kleines Etikett direkt hinter dem Titel */}
             {scene.story_id && <ChapterBadge scene={scene} />}
           </h3>
           <div className="flex shrink-0 items-center gap-1.5">

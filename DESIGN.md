@@ -121,7 +121,8 @@ einzeln gelistet; die Oberszene hat einen eigenen Titel für alles
 - **Kennzeichnung in Listen:** Die SceneCard trägt direkt hinter dem Titel ein
   kleines Etikett (`ChapterBadge`, 0.75rem, höchstens 9rem breit): oranges
   Buch-Icon, die Nummer und kursiv der Anfang des Oberszenen-Titels, mit …
-  gekürzt (ganz im Tooltip). So hat es neben AU-Tag, TW & Co. Platz.
+  gekürzt (ganz im Tooltip). Titel und Etikett bleiben in einer Zeile: Ein
+  langer Szenentitel wird dann mit … gekürzt, das Etikett nie. So hat es neben AU-Tag, TW & Co. Platz.
   In der SceneRow und der Timeline steht `ChapterTag` in der Faktenzeile
   hinter Datum und AU („Chapter 2 · *titel der oberszene*"). Über die SceneCard
   gilt das auch für Profile und Dashboard.
