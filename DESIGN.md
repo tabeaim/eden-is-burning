@@ -119,8 +119,9 @@ einzeln gelistet; die Oberszene hat einen eigenen Titel für alles
 (`scene_stories`, `supabase/schema-scene-chapters.sql`).
 
 - **Kennzeichnung in Listen:** Die SceneCard trägt direkt hinter dem Titel ein
-  kleines Etikett (`ChapterBadge`, 0.75rem): oranges Buch-Icon und „Ch. 2"; der
-  Titel der Oberszene steht im Tooltip. So hat es neben AU-Tag, TW & Co. Platz.
+  kleines Etikett (`ChapterBadge`, 0.75rem, höchstens 9rem breit): oranges
+  Buch-Icon, die Nummer und kursiv der Anfang des Oberszenen-Titels, mit …
+  gekürzt (ganz im Tooltip). So hat es neben AU-Tag, TW & Co. Platz.
   In der SceneRow und der Timeline steht `ChapterTag` in der Faktenzeile
   hinter Datum und AU („Chapter 2 · *titel der oberszene*"). Über die SceneCard
   gilt das auch für Profile und Dashboard.

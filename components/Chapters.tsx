@@ -37,8 +37,8 @@ export function ChapterTag({ scene }: { scene: Scene }) {
   );
 }
 
-// Kleines Etikett direkt hinter dem Titel der Szenen-Karten: Buch-Icon und
-// „Ch. 2"; der Titel der Oberszene steht im Tooltip. Bewusst knapp, damit es
+// Kleines Etikett direkt hinter dem Titel der Szenen-Karten: Buch-Icon, Nummer
+// und der Anfang des Oberszenen-Titels (mit … gekürzt, ganz im Tooltip). Bewusst knapp, damit es
 // neben AU, TW & Co. Platz hat.
 export function ChapterBadge({ scene }: { scene: Scene }) {
   const { storyOf } = useStore();
@@ -47,10 +47,12 @@ export function ChapterBadge({ scene }: { scene: Scene }) {
   return (
     <span
       title={`Chapter ${scene.chapter_no ?? "?"} von „${story.title}“`}
-      className="relative z-10 ml-2 inline-flex items-center gap-1 whitespace-nowrap rounded bg-white/[0.06] px-1.5 py-px align-[0.1em] font-sans text-[0.75rem] leading-snug text-text-tertiary"
+      className="relative z-10 ml-2 inline-flex max-w-[9rem] items-center gap-1 whitespace-nowrap rounded bg-white/[0.06] px-1.5 py-px align-[0.1em] font-sans text-[0.75rem] leading-snug text-text-tertiary"
     >
-      <Icon name="book" size={11} className="text-accent" />
-      Ch. {scene.chapter_no ?? "?"}
+      <Icon name="book" size={11} className="shrink-0 text-accent" />
+      <span className="shrink-0">{scene.chapter_no ?? "?"}</span>
+      {/* Anfang des Oberszenen-Titels, mit … gekürzt */}
+      <span className="min-w-0 truncate italic">{story.title.toLowerCase()}</span>
     </span>
   );
 }
