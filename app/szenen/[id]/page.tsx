@@ -732,7 +732,6 @@ function SceneHeader({
 
         <div className="ml-auto flex flex-col items-end gap-2 max-md:hidden md:shrink-0">
           {actions}
-          {lockNote("")}
         </div>
       </div>
 
@@ -764,6 +763,8 @@ function SceneHeader({
             · <AuTag scene={scene} />
           </span>
         )}
+        {/* Desktop: „Versteckt vor …" rechts in derselben Zeile wie Ort und Datum */}
+        {lockNote("ml-auto max-md:hidden")}
       </div>
 
       {/* Am Handy: Buttons unter Ort und Datum */}
