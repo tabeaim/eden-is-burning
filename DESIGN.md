@@ -122,8 +122,10 @@ einzeln gelistet; die Oberszene hat einen eigenen Titel für alles
   „Chapter 2 · *titel der oberszene*". SceneCard, SceneRow, Timeline; damit auch
   Profile und Dashboard.
 - **In der Szene:** Breadcrumbs über dem Szenentitel im Banner (`crumbs` in
-  `lib/page-meta.tsx`, `TitleCrumbs` in der AppShell): Buch-Icon, Titel der
-  Oberszene › Chapter 1 · Chapter 2 …, das aktuelle orange. Die Oberszene klappt
+  `lib/page-meta.tsx`, `TitleCrumbs` in der AppShell) als schwebende Leiste
+  im Stil des Sidebar-Knopfs (`bg-bg-sidebar/80`, Weichzeichner, Schatten):
+  oranges Buch-Icon, Titel der Oberszene › Chapter 1 · Chapter 2 …, das aktuelle
+  orange, die anderen beim Hovern orange. Die Oberszene klappt
   über dem Szenenkopf ihre Übersicht auf (`StoryPanelSlot`): Titel und
   Zusammenfassung ändern, Chapters umsortieren, lösen, weitere Szenen anhängen.
 - **„Neues Chapter"** (Zeitsprung): Knopf nur unter den Posts, auch bei geschlossenen Szenen (Beteiligte, Admins) →
