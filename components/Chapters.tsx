@@ -322,85 +322,64 @@ export function SplitChapterBox({
   );
 }
 
-// Chapter-Menü unter den Posts: eine neue Szene als nächstes Chapter anlegen
-// (Zeitsprung) oder eine bestehende Szene als Chapter anhängen. Hat die Szene
-// noch keine Oberszene, entsteht eine – die beiden Szenen nach In-Game-Datum
-// geordnet.
-export function ChapterMenu({ scene, onClose }: { scene: Scene; onClose: () => void }) {
+// Chapter-Menü unter den Posts: zwei Knöpfe – eine neue Szene als nächstes
+// Chapter anlegen (Zeitsprung) oder eine bestehende Szene anhängen (klappt die
+// Suche auf, dazu der Titel für alle Chapters). Ohne Oberszene entsteht beim
+// Anhängen eine, die beiden Szenen nach In-Game-Datum geordnet.
+export function ChapterMenu({ scene }: { scene: Scene }) {
   const { addChapter, storyOf, updateStory, scenes } = useStore();
+  const [attaching, setAttaching] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const story = storyOf(scene);
   const added = scenes.find((s) => s.id === done);
-  // Über-Name aller Chapters (Titel der Oberszene). Gibt es noch keine
-  // Oberszene, gilt er für die, die beim Anhängen entsteht.
-  // null = unverändert (zeigt den aktuellen Titel der Oberszene)
+  // Titel für alle Chapters; null = unverändert (zeigt den der Oberszene)
   const [draft, setDraft] = useState<string | null>(null);
   const title = draft ?? story?.title ?? "";
-  const titleChanged = !!story && !!title.trim() && title.trim() !== story.title;
+  function saveTitle() {
+    if (story && title.trim() && title.trim() !== story.title) updateStory(story.id, { title: title.trim() });
+  }
 
   return (
-    <div className="mt-3 flex flex-col gap-4 rounded-xl border border-border-subtle bg-bg-surface p-4 text-[0.875rem] text-text-secondary">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>Eine neue Szene nach einem Zeitsprung – Ort, Besetzung und AU werden übernommen.</span>
+    <div className="mt-3 flex flex-col gap-3">
+      <div className="flex flex-wrap justify-end gap-2">
         <Link href={`/szenen/neu?chapter=${scene.id}`} className={smallBtn}>
           <Icon name="book" size={14} /> Neues Chapter erstellen
         </Link>
+        <button
+          type="button"
+          onClick={() => setAttaching((a) => !a)}
+          aria-expanded={attaching}
+          className={`${smallBtn} ${attaching ? "border-accent/60 text-text-primary" : ""}`}
+        >
+          <Icon name="plus" size={14} /> Szene als Chapter anhängen
+        </button>
       </div>
-      <div className="border-t border-border-subtle pt-4">
-        Titel für alle Chapters <span className="text-text-tertiary">(Oberszene{story ? "" : ", optional"})</span>
-        <div className="mt-1 flex gap-2">
+      {attaching && (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <input
             value={title}
             onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && titleChanged && updateStory(story!.id, { title: title.trim() })}
-            placeholder={story ? undefined : `z.B. ${scene.title.toLowerCase()}`}
+            onBlur={saveTitle}
+            onKeyDown={(e) => e.key === "Enter" && saveTitle()}
+            placeholder="Titel für alle Chapters"
+            aria-label="Titel für alle Chapters"
             className={field}
           />
-          {story && (
-            <button
-              type="button"
-              onClick={() => updateStory(story.id, { title: title.trim() })}
-              disabled={!titleChanged}
-              className="shrink-0 rounded-md border border-border-subtle bg-white/[0.1] px-4 text-[0.8125rem] text-text-primary hover:bg-white/[0.16] disabled:opacity-40"
-            >
-              Speichern
-            </button>
-          )}
-        </div>
-        {!story && (
-          <p className="mt-1 text-[0.8125rem] text-text-tertiary">
-            Leer gelassen, heißt die Oberszene wie diese Szene.
-          </p>
-        )}
-      </div>
-      <div>
-        Bestehende Szene als Chapter anhängen
-        <div className="mt-1">
           <SceneSearchField
             exclude={(s) => s.id === scene.id || (!!story && s.story_id === story.id)}
             onPick={(id) => {
               addChapter(scene.id, id, { byDate: true, title });
               setDone(id);
             }}
-            placeholder="Szenentitel eintippen …"
+            placeholder="Szene suchen …"
           />
+          {added && (
+            <p className="text-[0.8125rem] text-accent sm:col-span-2 sm:text-right">
+              „{added.title.toLowerCase()}“ ist jetzt Chapter {added.chapter_no}.
+            </p>
+          )}
         </div>
-        <p className="mt-1 text-[0.8125rem] text-text-tertiary">
-          {story
-            ? `Sie kommt ans Ende von „${story.title.toLowerCase()}“ und übernimmt deren AU.`
-            : "Beide Szenen werden Chapters einer neuen Oberszene, nach In-Game-Datum geordnet."}
-        </p>
-        {added && (
-          <p className="mt-2 text-accent">
-            „{added.title.toLowerCase()}“ ist jetzt Chapter {added.chapter_no}.
-          </p>
-        )}
-      </div>
-      <div className="flex justify-end">
-        <button type="button" onClick={onClose} className="px-2 text-[0.8125rem] text-text-tertiary hover:text-text-primary">
-          Schließen
-        </button>
-      </div>
+      )}
     </div>
   );
 }

@@ -570,7 +570,7 @@ export default function ScenePage({
           )}
         </div>
       )}
-      {chapterMenu && <ChapterMenu scene={scene} onClose={() => setChapterMenu(false)} />}
+      {chapterMenu && <ChapterMenu scene={scene} />}
       </SceneAvatarToggle.Provider>
     </div>
   );
