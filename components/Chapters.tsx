@@ -327,10 +327,16 @@ export function SplitChapterBox({
 // noch keine Oberszene, entsteht eine – die beiden Szenen nach In-Game-Datum
 // geordnet.
 export function ChapterMenu({ scene, onClose }: { scene: Scene; onClose: () => void }) {
-  const { addChapter, storyOf, scenes } = useStore();
+  const { addChapter, storyOf, updateStory, scenes } = useStore();
   const [done, setDone] = useState<string | null>(null);
   const story = storyOf(scene);
   const added = scenes.find((s) => s.id === done);
+  // Über-Name aller Chapters (Titel der Oberszene). Gibt es noch keine
+  // Oberszene, gilt er für die, die beim Anhängen entsteht.
+  // null = unverändert (zeigt den aktuellen Titel der Oberszene)
+  const [draft, setDraft] = useState<string | null>(null);
+  const title = draft ?? story?.title ?? "";
+  const titleChanged = !!story && !!title.trim() && title.trim() !== story.title;
 
   return (
     <div className="mt-3 flex flex-col gap-4 rounded-xl border border-border-subtle bg-bg-surface p-4 text-[0.875rem] text-text-secondary">
@@ -341,12 +347,39 @@ export function ChapterMenu({ scene, onClose }: { scene: Scene; onClose: () => v
         </Link>
       </div>
       <div className="border-t border-border-subtle pt-4">
+        Titel für alle Chapters <span className="text-text-tertiary">(Oberszene{story ? "" : ", optional"})</span>
+        <div className="mt-1 flex gap-2">
+          <input
+            value={title}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && titleChanged && updateStory(story!.id, { title: title.trim() })}
+            placeholder={story ? undefined : `z.B. ${scene.title.toLowerCase()}`}
+            className={field}
+          />
+          {story && (
+            <button
+              type="button"
+              onClick={() => updateStory(story.id, { title: title.trim() })}
+              disabled={!titleChanged}
+              className="shrink-0 rounded-md border border-border-subtle bg-white/[0.1] px-4 text-[0.8125rem] text-text-primary hover:bg-white/[0.16] disabled:opacity-40"
+            >
+              Speichern
+            </button>
+          )}
+        </div>
+        {!story && (
+          <p className="mt-1 text-[0.8125rem] text-text-tertiary">
+            Leer gelassen, heißt die Oberszene wie diese Szene.
+          </p>
+        )}
+      </div>
+      <div>
         Bestehende Szene als Chapter anhängen
         <div className="mt-1">
           <SceneSearchField
             exclude={(s) => s.id === scene.id || (!!story && s.story_id === story.id)}
             onPick={(id) => {
-              addChapter(scene.id, id, undefined, true);
+              addChapter(scene.id, id, { byDate: true, title });
               setDone(id);
             }}
             placeholder="Szenentitel eintippen …"
@@ -355,7 +388,7 @@ export function ChapterMenu({ scene, onClose }: { scene: Scene; onClose: () => v
         <p className="mt-1 text-[0.8125rem] text-text-tertiary">
           {story
             ? `Sie kommt ans Ende von „${story.title.toLowerCase()}“ und übernimmt deren AU.`
-            : "Beide Szenen werden Chapters einer neuen Oberszene, nach In-Game-Datum geordnet. Titel und Reihenfolge lassen sich danach über die Oberszene über dem Titel ändern."}
+            : "Beide Szenen werden Chapters einer neuen Oberszene, nach In-Game-Datum geordnet."}
         </p>
         {added && (
           <p className="mt-2 text-accent">

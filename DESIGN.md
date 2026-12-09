@@ -134,7 +134,9 @@ einzeln gelistet; die Oberszene hat einen eigenen Titel für alles
   Zusammenfassung ändern, Chapters umsortieren, lösen, weitere Szenen anhängen.
 - **Chapter-Menü:** Knopf „Chapter“ nur unter den Posts, auch bei geschlossenen
   Szenen (Beteiligte, Admins). Klappt `ChapterMenu` auf: „Neues Chapter
-  erstellen“ oder eine bestehende Szene per Titelsuche anhängen. Haben beide
+  erstellen“, der Titel für alle Chapters (Oberszene; ohne Oberszene optional
+  vorab, gilt dann für die beim Anhängen entstehende) und eine bestehende Szene
+  per Titelsuche anhängen. Haben beide
   noch keine Oberszene, entsteht eine, die frühere Szene (In-Game-Datum) wird
   Chapter 1; sonst kommt die Szene ans Ende.
 - **„Neues Chapter erstellen“** (Zeitsprung) →

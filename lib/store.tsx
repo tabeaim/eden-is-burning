@@ -203,10 +203,15 @@ interface StoreValue extends PersistedState {
   // Hängt `sceneId` als letztes Chapter an die Oberszene von `targetId` (legt sie
   // an, falls `targetId` noch keine hat – dann ist `targetId` Chapter 1). Die
   // Szene übernimmt das AU der Oberszene.
-  // `afterId`: direkt hinter dieses Chapter statt ans Ende (die folgenden rücken auf)
-  // `byDate`: entsteht dabei eine neue Oberszene, die beiden Szenen nach
-  // In-Game-Datum ordnen (zwei bestehende Szenen zusammenfügen)
-  addChapter: (targetId: string, sceneId: string, afterId?: string, byDate?: boolean) => void;
+  // Optionen: `after` – direkt hinter dieses Chapter statt ans Ende (die folgenden
+  // rücken auf); `byDate` – entsteht dabei eine neue Oberszene, die beiden Szenen
+  // nach In-Game-Datum ordnen; `title` – Titel einer neu entstehenden Oberszene
+  // (sonst der Titel von `targetId`)
+  addChapter: (
+    targetId: string,
+    sceneId: string,
+    opts?: { after?: string; byDate?: boolean; title?: string },
+  ) => void;
   // „Ab hier neues Chapter": legt eine neue Szene als Chapter direkt hinter der
   // Szene an und verschiebt den Post und alle danach dorthin
   // (schema-scene-split.sql). Gibt die ID der neuen Szene zurück.
@@ -2012,7 +2017,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addChapter = useCallback(
-    (targetId: string, sceneId: string, afterId?: string, byDate?: boolean) => {
+    (targetId: string, sceneId: string, opts: { after?: string; byDate?: boolean; title?: string } = {}) => {
+      const { after: afterId, byDate, title } = opts;
       const { scenes } = stateRef.current;
       const target = scenes.find((sc) => sc.id === targetId);
       const scene = scenes.find((sc) => sc.id === sceneId);
@@ -2023,7 +2029,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         storyId = uid("st");
         const story: SceneStory = {
           id: storyId,
-          title: target.title,
+          title: title?.trim() || target.title,
           created_by: currentPlayer?.id ?? null,
           created_at: new Date().toISOString(),
         };
@@ -2183,7 +2189,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Die Texte der verschobenen Posts sind schon da – nicht nachladen, sonst
       // käme vor dem Umhängen in der Datenbank eine leere Szene zurück
       loadedScenes.current.add(newId);
-      addChapter(sceneId, newId, sceneId);
+      addChapter(sceneId, newId, { after: sceneId });
       if (data.closeOld && scene.status === "active") updateScene(sceneId, { status: "closed" });
       return newId;
     },
