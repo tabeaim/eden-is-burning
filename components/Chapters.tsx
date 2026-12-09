@@ -9,9 +9,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { formatInplayDateShort } from "@/lib/format";
-import type { Scene, SceneStory } from "@/lib/types";
+import type { Post, Scene, SceneStory } from "@/lib/types";
 import { Icon } from "./Icon";
 import { SuggestInput } from "./SuggestInput";
+import { DatePicker } from "./DatePicker";
+import { Toggle } from "./Toggle";
+import { useRouter } from "next/navigation";
 
 const field =
   "w-full bg-bg-primary border border-border-subtle rounded-md px-3 py-2 text-[0.875rem] text-text-primary outline-none focus:border-white/20";
@@ -209,6 +212,90 @@ function StoryPanel({ story, scene, onClose }: { story: SceneStory; scene: Scene
           className="rounded-md border border-border-subtle bg-white/[0.1] px-5 py-2 text-[0.8125rem] text-text-primary hover:bg-white/[0.16] disabled:opacity-40"
         >
           Speichern
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// „Ab hier neues Chapter" im Bearbeiten-Dialog eines Posts: Dieser Post und alle
+// danach wandern in eine neue Szene, die direkt hinter dieser als Chapter steht
+// (Ort, Besetzung, AU, TW und Format übernommen). `beforeSplit` speichert
+// vorher die Änderungen am Post.
+export function SplitChapterBox({
+  scene,
+  post,
+  beforeSplit,
+  onCancel,
+}: {
+  scene: Scene;
+  post: Post;
+  beforeSplit: () => void;
+  onCancel: () => void;
+}) {
+  const { splitScene, postsOf, storyOf } = useStore();
+  const router = useRouter();
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState(scene.inplay_date);
+  const [time, setTime] = useState("");
+  const [closeOld, setCloseOld] = useState(true);
+  const count = postsOf(scene.id).filter((p) => p.post_number >= post.post_number).length;
+  const story = storyOf(scene);
+
+  function split() {
+    if (!title.trim() || !date) return;
+    beforeSplit();
+    const id = splitScene(scene.id, post.id, { title: title.trim(), inplay_date: date, inplay_time: time.trim(), closeOld });
+    if (id) router.push(`/szenen/${id}`);
+  }
+
+  return (
+    <div className="mt-3 flex flex-col gap-4 rounded-xl border border-border-subtle bg-bg-surface p-4 text-[0.875rem] text-text-secondary">
+      <div className="flex items-start gap-2">
+        <Icon name="book" size={16} className="mt-0.5 shrink-0 text-accent" />
+        <span>
+          Dieser Post und {count > 1 ? `die ${count - 1} danach wandern` : "nichts weiter – er wandert allein"} in ein neues
+          Chapter direkt hinter „{scene.title.toLowerCase()}“
+          {story ? ` (Oberszene „${story.title.toLowerCase()}“)` : " – die Szene wird dabei zu Chapter 1"}. Ort,
+          Besetzung und AU werden übernommen.
+        </span>
+      </div>
+      <label>
+        Titel des neuen Chapters <span className="text-accent">*</span>
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="z.B. Drei Wochen später"
+          autoFocus
+          className={`mt-1 ${field}`}
+        />
+      </label>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          In-Game-Datum <span className="text-accent">*</span>
+          <DatePicker value={date} onChange={setDate} className="mt-1" />
+        </div>
+        <label>
+          Tageszeit
+          <input value={time} onChange={(e) => setTime(e.target.value)} placeholder="Nachmittag" className={`mt-1 ${field}`} />
+        </label>
+      </div>
+      {scene.status === "active" && (
+        <Toggle checked={closeOld} onChange={setCloseOld}>
+          „{scene.title.toLowerCase()}“ abschließen
+        </Toggle>
+      )}
+      <div className="flex items-center justify-end gap-3">
+        <button type="button" onClick={onCancel} className="px-2 text-[0.8125rem] text-text-tertiary hover:text-text-primary">
+          Abbrechen
+        </button>
+        <button
+          type="button"
+          onClick={split}
+          disabled={!title.trim() || !date}
+          className="rounded-md bg-accent/90 px-4 py-1.5 text-[0.8125rem] font-medium text-black hover:bg-accent disabled:opacity-40"
+        >
+          Chapter erstellen
         </button>
       </div>
     </div>

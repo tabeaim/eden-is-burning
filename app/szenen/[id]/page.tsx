@@ -20,7 +20,7 @@ import { SignatureText, signatureAlign } from "@/components/SignatureText";
 import { SceneAvatarToggle, SceneCharacterCard } from "@/components/SceneCharacterCard";
 import { SceneEditPanel } from "@/components/SceneEditPanel";
 import { StatusBadge } from "@/components/StatusBadge";
-import { STORY_PANEL_EVENT, StoryPanelSlot } from "@/components/Chapters";
+import { SplitChapterBox, STORY_PANEL_EVENT, StoryPanelSlot } from "@/components/Chapters";
 import { Icon } from "@/components/Icon";
 import { CharacterBubble, LocationBubble } from "@/components/Bubble";
 import { PHONE_AREA } from "@/lib/phone";
@@ -964,7 +964,10 @@ function PostRow({
     phaseAt,
     lockedForMe,
     canLock,
+    chaptersReady,
   } = useStore();
+  // „Ab hier neues Chapter" (im Bearbeiten-Dialog, nicht beim ersten Post)
+  const [splitting, setSplitting] = useState(false);
   // Inhalt verstecken: vor mir versteckt → Overlay statt Text; sonst ein Hinweis,
   // vor wem (siehe components/ContentLock.tsx)
   const myLock = post.hidden ? lockedForMe(post.scene_id, post) : undefined;
@@ -1083,6 +1086,7 @@ function PostRow({
 
   function startEdit() {
     setQuoteBtn(null);
+    setSplitting(false);
     setEditing(true);
     setEditCharId(character.id);
     if (script) return setEditLines(script);
@@ -1194,7 +1198,17 @@ function PostRow({
           className="reply-editor prose-serif w-full min-h-[120px] rounded-md border border-border-subtle bg-bg-primary px-4 py-3 text-text-primary outline-none focus:border-white/20"
         />        </>
       )}
-      <div className="mt-2 flex justify-end gap-2">
+      {!splitting && (
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        {chaptersReady && post.post_number > 1 && (
+          <button
+            onClick={() => setSplitting(true)}
+            title="Diesen Post und alle danach in ein neues Chapter verschieben"
+            className="mr-auto flex items-center gap-1.5 rounded-md border border-border-subtle bg-white/[0.04] px-3 py-1.5 text-[0.8125rem] text-text-secondary hover:bg-white/[0.08] hover:text-text-primary"
+          >
+            <Icon name="book" size={14} /> Ab hier neues Chapter
+          </button>
+        )}
         <button
           onClick={() => setEditing(false)}
           className="px-2 text-[0.8125rem] text-text-tertiary hover:text-text-primary"
@@ -1208,6 +1222,15 @@ function PostRow({
           Speichern
         </button>
       </div>
+      )}
+      {splitting && (
+        <SplitChapterBox
+          scene={scene}
+          post={post}
+          beforeSplit={saveEdit}
+          onCancel={() => setSplitting(false)}
+        />
+      )}
     </div>
   ) : (
     <div

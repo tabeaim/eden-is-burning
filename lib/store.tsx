@@ -203,7 +203,16 @@ interface StoreValue extends PersistedState {
   // Hängt `sceneId` als letztes Chapter an die Oberszene von `targetId` (legt sie
   // an, falls `targetId` noch keine hat – dann ist `targetId` Chapter 1). Die
   // Szene übernimmt das AU der Oberszene.
-  addChapter: (targetId: string, sceneId: string) => void;
+  // `afterId`: direkt hinter dieses Chapter statt ans Ende (die folgenden rücken auf)
+  addChapter: (targetId: string, sceneId: string, afterId?: string) => void;
+  // „Ab hier neues Chapter": legt eine neue Szene als Chapter direkt hinter der
+  // Szene an und verschiebt den Post und alle danach dorthin
+  // (schema-scene-split.sql). Gibt die ID der neuen Szene zurück.
+  splitScene: (
+    sceneId: string,
+    postId: string,
+    data: { title: string; inplay_date: string; inplay_time: string; closeOld: boolean },
+  ) => string | null;
   // Löst die Szene aus ihrer Oberszene; bleibt nur ein Chapter übrig, verschwindet sie
   removeChapter: (sceneId: string) => void;
   // Ein Chapter nach vorn (-1) oder hinten (1) schieben
@@ -2001,7 +2010,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addChapter = useCallback(
-    (targetId: string, sceneId: string) => {
+    (targetId: string, sceneId: string, afterId?: string) => {
       const { scenes } = stateRef.current;
       const target = scenes.find((sc) => sc.id === targetId);
       const scene = scenes.find((sc) => sc.id === sceneId);
@@ -2026,13 +2035,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (scene.story_id === storyId) return;
       // Aus der bisherigen Oberszene lösen
       if (scene.story_id) tidyStory(scene.story_id, new Set([scene.id]), patches);
-      const last = Math.max(
-        1,
-        ...scenes.filter((sc) => sc.story_id === storyId && sc.id !== scene.id).map((sc) => sc.chapter_no ?? 0),
-      );
+      const others = scenes.filter((sc) => sc.story_id === storyId && sc.id !== scene.id);
+      const last = Math.max(1, ...others.map((sc) => sc.chapter_no ?? 0));
+      // direkt hinter `afterId`: alle Chapters danach rücken eins weiter
+      const after = afterId
+        ? (patches.get(afterId)?.chapter_no ?? scenes.find((sc) => sc.id === afterId)?.chapter_no)
+        : null;
+      const no = after ? after + 1 : last + 1;
+      if (after)
+        for (const sc of others)
+          if ((sc.chapter_no ?? 0) >= no)
+            patches.set(sc.id, { ...patches.get(sc.id), chapter_no: (sc.chapter_no ?? 0) + 1 });
       patches.set(scene.id, {
         story_id: storyId,
-        chapter_no: last + 1,
+        chapter_no: no,
         // alle Chapters spielen im selben AU
         ...((scene.au ?? false) !== (target.au ?? false) || (scene.au_name ?? null) !== (target.au_name ?? null)
           ? { au: target.au ?? false, au_name: target.au_name ?? null }
@@ -2116,6 +2132,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       scenes: s.scenes.map((sc) => (sc.id === id ? { ...sc, ...patch } : sc)),
     }));
   }, [mutate]);
+
+  const splitScene = useCallback(
+    (
+      sceneId: string,
+      postId: string,
+      data: { title: string; inplay_date: string; inplay_time: string; closeOld: boolean },
+    ) => {
+      const { scenes, posts } = stateRef.current;
+      const scene = scenes.find((sc) => sc.id === sceneId);
+      const post = posts.find((p) => p.id === postId && p.scene_id === sceneId);
+      if (!scene || !post || post.post_number <= 1) return null;
+      const k = post.post_number;
+      const newId = addScene({
+        title: data.title,
+        location_area: scene.location_area,
+        location_name: scene.location_name,
+        inplay_date: data.inplay_date,
+        inplay_time: data.inplay_time,
+        status: "active",
+        trigger_warning: scene.trigger_warning,
+        au: scene.au ?? false,
+        ...(scene.au && scene.au_name ? { au_name: scene.au_name } : {}),
+        ...(scene.format === "script" ? { format: "script" as const } : {}),
+        participant_ids: scene.participant_ids,
+        summary: null,
+      });
+      // Posts, Zitate und Sperren zieht die Datenbank in einem Rutsch um
+      persist(
+        "splitScene",
+        afterScene(newId, () =>
+          supabase.rpc("move_posts_to_chapter", { p_from: sceneId, p_post: postId, p_to: newId }),
+        ),
+      );
+      const moved = new Set(posts.filter((p) => p.scene_id === sceneId && p.post_number >= k).map((p) => p.id));
+      mutate((s) => ({
+        ...s,
+        posts: s.posts.map((p) =>
+          moved.has(p.id) ? { ...p, scene_id: newId, post_number: p.post_number - k + 1 } : p,
+        ),
+        quotes: s.quotes.map((q) => (moved.has(q.post_id) ? { ...q, scene_id: newId } : q)),
+      }));
+      // Die Texte der verschobenen Posts sind schon da – nicht nachladen, sonst
+      // käme vor dem Umhängen in der Datenbank eine leere Szene zurück
+      loadedScenes.current.add(newId);
+      addChapter(sceneId, newId, sceneId);
+      if (data.closeOld && scene.status === "active") updateScene(sceneId, { status: "closed" });
+      return newId;
+    },
+    [addScene, addChapter, mutate, updateScene],
+  );
 
   const resetData = useCallback(() => {
     void refresh();
@@ -3197,6 +3263,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       storyOf,
       chaptersOf,
       addChapter,
+      splitScene,
       removeChapter,
       moveChapter,
       updateStory,
@@ -3348,6 +3415,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       storyOf,
       chaptersOf,
       addChapter,
+      splitScene,
       removeChapter,
       moveChapter,
       updateStory,

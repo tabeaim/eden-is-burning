@@ -132,6 +132,11 @@ einzeln gelistet; die Oberszene hat einen eigenen Titel für alles
 - **Bearbeiten:** Im Szenen-Panel „Chapter" – an eine beliebige andere Szene
   anhängen (Suche nach Titel) oder aus der Oberszene lösen. Jede*r darf jede Szene
   anhängen.
+- **Szene aufteilen:** Im Bearbeiten-Dialog eines Posts (nicht beim ersten)
+  „Ab hier neues Chapter" (`SplitChapterBox`): fragt Titel, Datum, Tageszeit und
+  ob die alte Szene abgeschlossen wird. Der Post und alle danach wandern samt
+  Zitaten und Sperren in eine neue Szene direkt hinter der alten
+  (`splitScene`, `supabase/schema-scene-split.sql`); spätere Chapters rücken auf.
 - Alle Chapters einer Oberszene spielen im selben AU (Anhängen übernimmt es,
   Ändern gilt für alle). Bleibt nur ein Chapter übrig, löst sich die Oberszene auf.
 - SMS-Szenen haben (vorerst) keine Chapters. Fehlt die Tabelle, blendet die App
