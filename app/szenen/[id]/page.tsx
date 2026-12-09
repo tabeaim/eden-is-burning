@@ -20,6 +20,7 @@ import { SignatureText, signatureAlign } from "@/components/SignatureText";
 import { SceneAvatarToggle, SceneCharacterCard } from "@/components/SceneCharacterCard";
 import { SceneEditPanel } from "@/components/SceneEditPanel";
 import { StatusBadge } from "@/components/StatusBadge";
+import { ChapterBar } from "@/components/Chapters";
 import { Icon } from "@/components/Icon";
 import { CharacterBubble, LocationBubble } from "@/components/Bubble";
 import { PHONE_AREA } from "@/lib/phone";
@@ -534,6 +535,11 @@ export default function ScenePage({
               <Icon name="check" size={14} /> Beenden
             </button>
           )}
+          {store.chaptersReady && (isParticipant || store.isAdmin) && (
+            <Link href={`/szenen/neu?chapter=${scene.id}`} className={actionBtn} title="Neues Chapter nach einem Zeitsprung">
+              <Icon name="book" size={14} /> Zeitsprung
+            </Link>
+          )}
         </div>
       )}
       </SceneAvatarToggle.Provider>
@@ -580,6 +586,7 @@ function SceneHeader({
     canLock,
     lockOf,
     lockedForMe,
+    chaptersReady,
   } = useStore();
   const character = useCharacterIn(scene);
   // Glocke: Szenen ohne eigenen Main Character lassen sich abonnieren (dann
@@ -687,6 +694,17 @@ function SceneHeader({
           <Icon name="check" size={14} /> Beenden
         </button>
       )}
+      {/* Zeitsprung: neue Szene als nächstes Chapter */}
+      {chaptersReady && (isParticipant || isAdmin) && (
+        <Link
+          href={`/szenen/neu?chapter=${scene.id}`}
+          // bei aktiven Szenen steht er am Handy unten bei den Posts
+          className={`${scene.status === "active" ? "max-md:hidden " : ""}${btn}`}
+          title="Neues Chapter nach einem Zeitsprung"
+        >
+          <Icon name="book" size={14} /> Zeitsprung
+        </Link>
+      )}
       {scene.status === "closed" && (isParticipant || isAdmin) && (
         <button
           onClick={() => updateScene(scene.id, { status: "active" })}
@@ -727,6 +745,8 @@ function SceneHeader({
 
   return (
     <div className="mb-6">
+      {/* Gehört die Szene zu einer Oberszene: deren Titel und die Chapters */}
+      <ChapterBar scene={scene} />
       {/* Status + Charaktere links, Aktions-Buttons rechts (gleiche Höhe). Ab `md`
           bleiben die Buttons immer rechts oben – viele Charaktere brechen links
           in sich um, statt die Buttons in die nächste Zeile zu schieben. */}

@@ -31,8 +31,9 @@ import type {
   PostDraft,
   Scene,
   SceneQuote,
+  SceneStory,
 } from "./types";
-import { withinHours } from "./format";
+import { compareInplay, withinHours } from "./format";
 import { setDefaultAvatars } from "./avatar";
 import { setAreaTexts } from "./world";
 import { openedFromRecoveryLink, supabase, supabaseConfigured } from "./supabase";
@@ -52,6 +53,8 @@ interface PersistedState {
   contentLocks: ContentLock[];
   locations: Location[];
   plots: Plot[];
+  // Oberszenen der Chapters (schema-scene-chapters.sql)
+  sceneStories: SceneStory[];
   chats: Chat[];
   chatMessages: ChatMessage[];
   chatScenes: ChatScene[];
@@ -191,6 +194,21 @@ interface StoreValue extends PersistedState {
   deletedPlayers: Player[];
   addScene: (scene: Omit<Scene, "id" | "created_at">) => string;
   updateScene: (id: string, patch: Partial<Scene>) => void;
+  // --- Chapters (schema-scene-chapters.sql) ---
+  // false, solange die Tabelle fehlt – dann blendet die App die Chapters aus
+  chaptersReady: boolean;
+  storyOf: (scene: Scene | null | undefined) => SceneStory | undefined;
+  // Chapters einer Oberszene in ihrer Reihenfolge
+  chaptersOf: (storyId: string) => Scene[];
+  // Hängt `sceneId` als letztes Chapter an die Oberszene von `targetId` (legt sie
+  // an, falls `targetId` noch keine hat – dann ist `targetId` Chapter 1). Die
+  // Szene übernimmt das AU der Oberszene.
+  addChapter: (targetId: string, sceneId: string) => void;
+  // Löst die Szene aus ihrer Oberszene; bleibt nur ein Chapter übrig, verschwindet sie
+  removeChapter: (sceneId: string) => void;
+  // Ein Chapter nach vorn (-1) oder hinten (1) schieben
+  moveChapter: (sceneId: string, dir: -1 | 1) => void;
+  updateStory: (id: string, patch: Partial<Pick<SceneStory, "title" | "summary" | "header_url">>) => void;
   resetData: () => void;
   // Ungelesene Posts ("neu"-Tag) – pro Gerät/Nutzer in localStorage
   isSceneNew: (sceneId: string) => boolean;
@@ -305,6 +323,7 @@ const EMPTY: PersistedState = {
   contentLocks: [],
   locations: [],
   plots: [],
+  sceneStories: [],
   chats: [],
   chatMessages: [],
   chatScenes: [],
@@ -380,6 +399,14 @@ const pendingScenes = new Map<string, Promise<unknown>>();
 function afterScene<T>(sceneId: string | null | undefined, run: () => PromiseLike<T>): PromiseLike<T> {
   const pending = sceneId ? pendingScenes.get(sceneId) : undefined;
   return pending ? pending.then(run, run) : run();
+}
+
+// … und für gerade angelegte Oberszenen (Chapters verweisen auf sie)
+const pendingStories = new Map<string, Promise<unknown>>();
+
+// Reihenfolge der Chapters: feste Nummer, sonst In-Game-Datum
+function byChapter(a: Scene, b: Scene) {
+  return (a.chapter_no ?? 0) - (b.chapter_no ?? 0) || compareInplay(a, b);
 }
 
 // … und für gerade angelegte SMS-Szenen (die erste Nachricht verweist auf sie)
@@ -472,6 +499,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [passwordRecovery, setPasswordRecovery] = useState(openedFromRecoveryLink);
   const [appSettings, setAppSettings] = useState<AppSettings>({});
+  const [chaptersReady, setChaptersReady] = useState(false);
+  // Aktueller Stand für Aktionen, die mehrere Zeilen zugleich ändern (Chapters).
+  // `mutate` hält ihn auch zwischen zwei Renderings aktuell.
+  const stateRef = useRef<PersistedState>(EMPTY);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+  const mutate = useCallback((fn: (s: PersistedState) => PersistedState) => {
+    stateRef.current = fn(stateRef.current);
+    setState(fn);
+  }, []);
   // Standard-Avatare gelten überall, wo `characterImage`/`playerImage` rechnen
   setDefaultAvatars(appSettings.defaultAvatars);
   // ebenso die von Admins geänderten Bezirks-Texte (`areaName`/`areaInfo`)
@@ -502,7 +540,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // Lädt alle Welt-Daten (nur für freigeschaltete Nutzer*innen sichtbar; RLS).
   const loadWorld = useCallback(async () => {
-    const [pl, ch, sc, po, lo, qu, pt, chats, chatMessages, chatScenes, calls, capticPosts, capticComments, capticStories, capticEvents, capticHighlights, as, locks] = await Promise.all([
+    const [pl, ch, sc, po, lo, qu, pt, chats, chatMessages, chatScenes, calls, capticPosts, capticComments, capticStories, capticEvents, capticHighlights, as, locks, stories] = await Promise.all([
       supabase.from("players").select("*"),
       supabase.from("characters").select("*"),
       // Szenen, Posts und Zitate seitenweise: seit dem Forum-Import sind es mehr als
@@ -531,7 +569,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       supabase.from("app_settings").select("*"),
       // fehlt die Tabelle (noch), gibt es eben keine Sperren
       supabase.from("content_locks").select("*"),
+      // ebenso keine Chapters (schema-scene-chapters.sql)
+      supabase.from("scene_stories").select("*"),
     ]);
+    setChaptersReady(!stories.error);
     const appRow = (as.data as { key: string; value: AppSettings }[] | null)?.find((r) => r.key === "app");
     if (!as.error) setAppSettings(appRow?.value ?? {});
     loadedScenes.current.clear();
@@ -548,6 +589,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       quotes: qu,
       contentLocks: (locks.data as ContentLock[] | null) ?? [],
       plots: (pt.data as Plot[]) ?? [],
+      sceneStories: (stories.data as SceneStory[] | null) ?? [],
       chats,
       chatMessages,
       chatScenes,
@@ -721,6 +763,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (row?.id === approvedId) setCurrentPlayer((cp) => (cp ? { ...cp, ...row } : cp));
       })
       .subscribe();
+    // Eigener Kanal: fehlt die Tabelle der Chapters (noch), bleibt der Rest live
+    const storiesChannel = supabase
+      .channel("eden-scene-stories")
+      .on("postgres_changes", { event: "*", schema: "public", table: "scene_stories" }, (p) =>
+        setState((s) => ({ ...s, sceneStories: applyChange(s.sceneStories, p) })),
+      )
+      .subscribe();
     // Eigener Kanal: fehlen die Messenger-Tabellen (noch), bleibt der Rest live.
     const phone = supabase
       .channel("eden-phone")
@@ -870,6 +919,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("focus", trackNow);
       window.removeEventListener("blur", trackNow);
       void supabase.removeChannel(world);
+      void supabase.removeChannel(storiesChannel);
       void supabase.removeChannel(phone);
       void supabase.removeChannel(smsScenesChannel);
       void supabase.removeChannel(phoneCalls);
@@ -1904,12 +1954,150 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     pendingScenes.set(id, req);
     void req.finally(() => pendingScenes.delete(id));
     persist("addScene", req);
-    setState((s) => ({ ...s, scenes: [...s.scenes, newScene] }));
+    // über `mutate`, damit ein gleich danach angehängtes Chapter die Szene schon kennt
+    mutate((s) => ({ ...s, scenes: [...s.scenes, newScene] }));
     subscribe(id);
     return id;
-  }, [subscribe]);
+  }, [subscribe, mutate]);
+
+  // --- Chapters ---
+  // Ändert mehrere Szenen auf einmal (lokal sofort, gespeichert jeweils erst, wenn
+  // die Szene und ihre Oberszene in der Datenbank angekommen sind)
+  const patchScenes = useCallback(
+    (patches: Map<string, Partial<Scene>>) => {
+      if (!patches.size) return;
+      for (const [id, patch] of patches) {
+        const storyId = patch.story_id;
+        const pendingStory = storyId ? pendingStories.get(storyId) : undefined;
+        const run = () => afterScene(id, () => supabase.from("scenes").update(patch).eq("id", id));
+        persist("chapter", pendingStory ? pendingStory.then(run, run) : run());
+      }
+      mutate((s) => ({
+        ...s,
+        scenes: s.scenes.map((sc) => (patches.has(sc.id) ? { ...sc, ...patches.get(sc.id) } : sc)),
+      }));
+    },
+    [mutate],
+  );
+
+  // Nummeriert die übrigen Chapters einer Oberszene neu (ohne `without`). Bleibt
+  // höchstens eines übrig, wird die Oberszene aufgelöst.
+  const tidyStory = useCallback(
+    (storyId: string, without: Set<string>, patches: Map<string, Partial<Scene>>) => {
+      const rest = stateRef.current.scenes
+        .filter((sc) => sc.story_id === storyId && !without.has(sc.id))
+        .sort(byChapter);
+      if (rest.length < 2) {
+        for (const sc of rest) patches.set(sc.id, { story_id: null, chapter_no: null });
+        persist("deleteStory", supabase.from("scene_stories").delete().eq("id", storyId));
+        mutate((s) => ({ ...s, sceneStories: s.sceneStories.filter((st) => st.id !== storyId) }));
+        return;
+      }
+      rest.forEach((sc, i) => {
+        if (sc.chapter_no !== i + 1) patches.set(sc.id, { ...patches.get(sc.id), chapter_no: i + 1 });
+      });
+    },
+    [mutate],
+  );
+
+  const addChapter = useCallback(
+    (targetId: string, sceneId: string) => {
+      const { scenes } = stateRef.current;
+      const target = scenes.find((sc) => sc.id === targetId);
+      const scene = scenes.find((sc) => sc.id === sceneId);
+      if (!target || !scene || target.id === scene.id) return;
+      const patches = new Map<string, Partial<Scene>>();
+      let storyId = target.story_id ?? null;
+      if (!storyId) {
+        storyId = uid("st");
+        const story: SceneStory = {
+          id: storyId,
+          title: target.title,
+          created_by: currentPlayer?.id ?? null,
+          created_at: new Date().toISOString(),
+        };
+        const req = Promise.resolve(supabase.from("scene_stories").insert(story));
+        pendingStories.set(storyId, req);
+        void req.finally(() => pendingStories.delete(storyId!));
+        persist("addStory", req);
+        mutate((s) => ({ ...s, sceneStories: [...s.sceneStories, story] }));
+        patches.set(target.id, { story_id: storyId, chapter_no: 1 });
+      }
+      if (scene.story_id === storyId) return;
+      // Aus der bisherigen Oberszene lösen
+      if (scene.story_id) tidyStory(scene.story_id, new Set([scene.id]), patches);
+      const last = Math.max(
+        1,
+        ...scenes.filter((sc) => sc.story_id === storyId && sc.id !== scene.id).map((sc) => sc.chapter_no ?? 0),
+      );
+      patches.set(scene.id, {
+        story_id: storyId,
+        chapter_no: last + 1,
+        // alle Chapters spielen im selben AU
+        ...((scene.au ?? false) !== (target.au ?? false) || (scene.au_name ?? null) !== (target.au_name ?? null)
+          ? { au: target.au ?? false, au_name: target.au_name ?? null }
+          : {}),
+      });
+      patchScenes(patches);
+    },
+    [currentPlayer, mutate, patchScenes, tidyStory],
+  );
+
+  const removeChapter = useCallback(
+    (sceneId: string) => {
+      const scene = stateRef.current.scenes.find((sc) => sc.id === sceneId);
+      if (!scene?.story_id) return;
+      const patches = new Map<string, Partial<Scene>>([[sceneId, { story_id: null, chapter_no: null }]]);
+      tidyStory(scene.story_id, new Set([sceneId]), patches);
+      patchScenes(patches);
+    },
+    [patchScenes, tidyStory],
+  );
+
+  const moveChapter = useCallback(
+    (sceneId: string, dir: -1 | 1) => {
+      const scene = stateRef.current.scenes.find((sc) => sc.id === sceneId);
+      if (!scene?.story_id) return;
+      const list = stateRef.current.scenes.filter((sc) => sc.story_id === scene.story_id).sort(byChapter);
+      const i = list.findIndex((sc) => sc.id === sceneId);
+      const j = i + dir;
+      if (j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      const patches = new Map<string, Partial<Scene>>();
+      list.forEach((sc, n) => {
+        if (sc.chapter_no !== n + 1) patches.set(sc.id, { chapter_no: n + 1 });
+      });
+      patchScenes(patches);
+    },
+    [patchScenes],
+  );
+
+  const updateStory = useCallback(
+    (id: string, patch: Partial<Pick<SceneStory, "title" | "summary" | "header_url">>) => {
+      persist("updateStory", supabase.from("scene_stories").update(patch).eq("id", id));
+      mutate((s) => ({
+        ...s,
+        sceneStories: s.sceneStories.map((st) => (st.id === id ? { ...st, ...patch } : st)),
+      }));
+    },
+    [mutate],
+  );
+
+  const storyOf = useCallback(
+    (scene: Scene | null | undefined) =>
+      scene?.story_id ? state.sceneStories.find((st) => st.id === scene.story_id) : undefined,
+    [state.sceneStories],
+  );
 
   const deleteScene = useCallback((id: string) => {
+    // Gehörte die Szene zu einer Oberszene: übrige Chapters neu nummerieren bzw.
+    // die Oberszene auflösen
+    const gone = stateRef.current.scenes.find((sc) => sc.id === id);
+    if (gone?.story_id) {
+      const patches = new Map<string, Partial<Scene>>();
+      tidyStory(gone.story_id, new Set([id]), patches);
+      patchScenes(patches);
+    }
     // Posts und Zitate hängen per „on delete cascade" an der Szene
     persist("deleteScene", supabase.from("scenes").delete().eq("id", id));
     setState((s) => ({
@@ -1919,15 +2107,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       quotes: s.quotes.filter((q) => q.scene_id !== id),
       calls: s.calls.map((c) => (c.scene_id === id ? { ...c, scene_id: null } : c)),
     }));
-  }, []);
+  }, [patchScenes, tidyStory]);
 
   const updateScene = useCallback((id: string, patch: Partial<Scene>) => {
     persist("updateScene", supabase.from("scenes").update(patch).eq("id", id));
-    setState((s) => ({
+    mutate((s) => ({
       ...s,
       scenes: s.scenes.map((sc) => (sc.id === id ? { ...sc, ...patch } : sc)),
     }));
-  }, []);
+  }, [mutate]);
 
   const resetData = useCallback(() => {
     void refresh();
@@ -2892,6 +3080,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     () => state.scenes.filter((s) => !s.draft || drafts.some((d) => d.scene_id === s.id)),
     [state.scenes, drafts],
   );
+  const chaptersOf = useCallback(
+    (storyId: string) => visibleScenes.filter((sc) => sc.story_id === storyId).sort(byChapter),
+    [visibleScenes],
+  );
   // Online = live im Presence-Kanal ODER in den letzten ONLINE_GRACE Minuten
   // aktiv gewesen (last_seen). So fliegt niemand sofort raus, nur weil kurz der
   // Tab gewechselt wurde oder die Verbindung kurz weg war.
@@ -3001,6 +3193,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updatePlayer,
       addScene,
       updateScene,
+      chaptersReady,
+      storyOf,
+      chaptersOf,
+      addChapter,
+      removeChapter,
+      moveChapter,
+      updateStory,
       resetData,
       isSceneNew,
       markSceneSeen,
@@ -3145,6 +3344,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updatePlayer,
       addScene,
       updateScene,
+      chaptersReady,
+      storyOf,
+      chaptersOf,
+      addChapter,
+      removeChapter,
+      moveChapter,
+      updateStory,
       resetData,
       isSceneNew,
       markSceneSeen,

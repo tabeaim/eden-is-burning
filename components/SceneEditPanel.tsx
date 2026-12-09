@@ -13,6 +13,7 @@ import { CharacterPicker } from "@/components/CharacterPicker";
 import { AuNameField, auNames } from "@/components/AuNameField";
 import { DatePicker } from "@/components/DatePicker";
 import { SceneVersions } from "@/components/VersionEditor";
+import { SceneSearchField } from "@/components/Chapters";
 import type { Scene } from "@/lib/types";
 
 const field =
@@ -40,7 +41,17 @@ export function SceneEditPanel({
     posts,
     currentPlayer,
     charactersOf,
+    chaptersReady,
+    storyOf,
+    chaptersOf,
+    addChapter,
+    removeChapter,
   } = useStore();
+  // Chapters: aus der Oberszene lösen oder an eine andere Szene anhängen (beim Speichern)
+  const story = storyOf(scene);
+  const [detach, setDetach] = useState(false);
+  const [attachTo, setAttachTo] = useState<string | null>(null);
+  const attachTarget = scenes.find((s) => s.id === attachTo);
   const router = useRouter();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const postCount = posts.filter((p) => p.scene_id === scene.id).length;
@@ -91,6 +102,14 @@ export function SceneEditPanel({
       participant_ids: selected,
       summary: summary.trim() || null,
     });
+    // Alle Chapters spielen im selben AU: Änderungen am AU gelten für alle
+    const newAuName = au ? auName.trim() || null : null;
+    if (story && !detach && (au !== Boolean(scene.au) || newAuName !== (scene.au_name ?? null))) {
+      for (const c of chaptersOf(story.id))
+        if (c.id !== scene.id) updateScene(c.id, { au, au_name: newAuName });
+    }
+    if (story && detach) removeChapter(scene.id);
+    if (attachTo) addChapter(attachTo, scene.id);
     onClose();
   }
 
@@ -191,6 +210,63 @@ export function SceneEditPanel({
         <span className="italic">AU</span> – Alternate Universe
       </Toggle>
       {au && <AuNameField value={auName} onChange={setAuName} names={auNames(scenes)} />}
+
+      {chaptersReady && (
+        <div className="text-[0.875rem] text-text-secondary">
+          Chapter
+          {story && !detach ? (
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              <span className="text-text-tertiary">
+                Chapter {scene.chapter_no} von „{story.title.toLowerCase()}“
+                {chaptersOf(story.id).length > 1 && ` (${chaptersOf(story.id).length} Chapters)`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setDetach(true)}
+                className="rounded-md border border-border-subtle bg-white/[0.04] px-2.5 py-1 text-[0.8125rem] text-text-secondary hover:bg-white/[0.08] hover:text-text-primary"
+              >
+                Aus der Oberszene lösen
+              </button>
+            </div>
+          ) : attachTarget ? (
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              <span className="text-text-tertiary">
+                Wird das nächste Chapter von „{(storyOf(attachTarget)?.title ?? attachTarget.title).toLowerCase()}“
+              </span>
+              <button
+                type="button"
+                onClick={() => setAttachTo(null)}
+                className="text-[0.8125rem] text-text-tertiary hover:text-text-primary"
+              >
+                Rückgängig
+              </button>
+            </div>
+          ) : (
+            <>
+              {detach && (
+                <div className="mt-1 text-text-tertiary">
+                  Wird beim Speichern aus „{story?.title.toLowerCase()}“ gelöst.{" "}
+                  <button type="button" onClick={() => setDetach(false)} className="hover:text-text-primary underline">
+                    Rückgängig
+                  </button>
+                </div>
+              )}
+              {!detach && (
+                <div className="mt-1">
+                  <SceneSearchField
+                    exclude={(s) => s.id === scene.id}
+                    onPick={setAttachTo}
+                    placeholder="Als Chapter an eine andere Szene anhängen – Titel eintippen …"
+                  />
+                  <p className="mt-1 text-[0.8125rem] text-text-tertiary">
+                    Gehört die Szene schon zu einer Oberszene, kommt diese dazu; sonst entsteht eine neue.
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       <SceneVersions scene={{ ...scene, au, au_name: au ? auName.trim() || null : null, inplay_date: date }} participantIds={selected} />
 

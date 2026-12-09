@@ -110,6 +110,32 @@ Entwurf sichtbar (der Store filtert `scenes`), bis der erste Post veröffentlich
 ist. Wer den letzten Entwurf einer Entwurfs-Szene löscht, löscht die Szene mit.
 Beim Bearbeiten bleibt der Ortsname freiwillig (Altbestand/Migration).
 
+## Chapters – `components/Chapters.tsx`
+
+Mehrere Szenen lassen sich als Chapters einer **Oberszene** zusammenfassen (z. B.
+nach einem Zeitsprung, auch mit anderer Besetzung). Jedes Chapter bleibt eine
+eigene Szene mit eigenem Titel, Datum, Ort und eigenen Posts und wird überall
+einzeln gelistet; die Oberszene hat einen eigenen Titel für alles
+(`scene_stories`, `supabase/schema-scene-chapters.sql`).
+
+- **Kennzeichnung** (`ChapterTag`): in der Faktenzeile hinter Datum und AU – Buch-Icon,
+  „Chapter 2 · *titel der oberszene*". SceneCard, SceneRow, Timeline; damit auch
+  Profile und Dashboard.
+- **In der Szene** (`ChapterBar`): über dem Szenenkopf der Titel der Oberszene
+  (klappt die Übersicht auf: Titel und Zusammenfassung ändern, Chapters
+  umsortieren, lösen, weitere Szenen anhängen) und die Chapters als Nummern wie die
+  Seitennavigation, das aktuelle orange.
+- **Zeitsprung:** Knopf im Szenenkopf und unter den Posts (Beteiligte, Admins) →
+  `/szenen/neu?chapter=<id>`: Ort, Datum, Besetzung, AU, TW und Format sind
+  übernommen; die bisherige Szene lässt sich dabei abschließen (Standard: an).
+- **Bearbeiten:** Im Szenen-Panel „Chapter" – an eine beliebige andere Szene
+  anhängen (Suche nach Titel) oder aus der Oberszene lösen. Jede*r darf jede Szene
+  anhängen.
+- Alle Chapters einer Oberszene spielen im selben AU (Anhängen übernimmt es,
+  Ändern gilt für alle). Bleibt nur ein Chapter übrig, löst sich die Oberszene auf.
+- SMS-Szenen haben (vorerst) keine Chapters. Fehlt die Tabelle, blendet die App
+  alles aus (`chaptersReady`).
+
 ## Formulare & Nachfragen
 
 - **An/Aus:** immer `components/Toggle.tsx` (Schalter links, Beschriftung

@@ -16,6 +16,7 @@ import type { Character, Scene } from "@/lib/types";
 import { chatHref, newestMessage, sceneHref, sceneKind, scenePlace } from "@/lib/chats";
 import { Icon } from "./Icon";
 import { Bubble } from "./Bubble";
+import { ChapterTag } from "./Chapters";
 
 // Szenen-Boxen – es gibt genau zwei Varianten (siehe DESIGN.md):
 //  1. SceneCard – ausführliche Karte: Szenen-Übersicht, Dashboard, Ortsprofil,
@@ -195,6 +196,12 @@ export function SceneCard({
           <AuTag scene={scene} />
         </>
       )}
+      {scene.story_id && (
+        <>
+          {" · "}
+          <ChapterTag scene={scene} />
+        </>
+      )}
     </div>
   );
 
@@ -343,6 +350,12 @@ export function SceneRow({ scene }: { scene: Scene }) {
         <div className="text-[0.875rem] text-text-tertiary truncate">
           <SceneLocation scene={scene} />
           {formatInplayDateShort(scene.inplay_date)}
+          {scene.story_id && (
+            <>
+              {" · "}
+              <ChapterTag scene={scene} />
+            </>
+          )}
         </div>
       </div>
       {lastPost && (

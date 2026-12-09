@@ -316,6 +316,21 @@ export interface Scene {
   // Nur bei SMS-Szenen (aus `ChatScene` abgeleitet, keine Zeile in `scenes`): der
   // Chat, in dem sie liegt. Führt aufs Handy statt auf die Szenenseite.
   chat_id?: string | null;
+  // Chapters (schema-scene-chapters.sql): Oberszene, zu der die Szene gehört, und
+  // ihre Stelle darin (1, 2, 3 …). Leer = kein Chapter.
+  story_id?: string | null;
+  chapter_no?: number | null;
+}
+
+// Oberszene: fasst mehrere Szenen als Chapters zusammen (z. B. nach einem
+// Zeitsprung). Hat einen eigenen Titel für alles.
+export interface SceneStory {
+  id: string;
+  title: string;
+  summary?: string | null;
+  header_url?: string | null;
+  created_by?: string | null;
+  created_at: string;
 }
 
 export interface Post {

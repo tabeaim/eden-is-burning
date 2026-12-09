@@ -4,7 +4,7 @@ import { ScriptEditor } from "@/components/Script";
 import { serializeScript, type ScriptLine } from "@/lib/script";
 import { RichEditor } from "@/components/RichEditor";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { tierOf } from "@/lib/characters";
 import { Toggle } from "@/components/Toggle";
@@ -15,6 +15,7 @@ import { SceneHeaderField } from "@/components/SceneHeaderField";
 import { AuNameField, auNames } from "@/components/AuNameField";
 import { DatePicker } from "@/components/DatePicker";
 import { PHONE_AREA, PHONE_LOCATION, phoneSceneTitle } from "@/lib/phone";
+import { Icon } from "@/components/Icon";
 
 
 // Pflichtfeld-Stern
@@ -36,6 +37,11 @@ export default function NewScenePage() {
     currentPlayer,
     charactersOf,
     myNpcs,
+    updateScene,
+    addChapter,
+    storyOf,
+    chaptersOf,
+    chaptersReady,
   } = useStore();
   // Telefonat statt Ort: keine Gegend/kein Ort nötig – die Szene spielt „am Telefon"
   const [phone, setPhone] = useState(false);
@@ -65,6 +71,37 @@ export default function NewScenePage() {
   const [firstLines, setFirstLines] = useState<ScriptLine[]>([]);
   const firstContent = script ? serializeScript(firstLines) : firstPost.trim();
 
+  // Zeitsprung (`?chapter=<Szene>`): die neue Szene wird das nächste Chapter
+  // dieser Szene. Ort, Besetzung, AU usw. werden vorausgefüllt und lassen sich ändern.
+  const [sourceId, setSourceId] = useState<string | null>(null);
+  const source = chaptersReady ? scenes.find((s) => s.id === sourceId) : undefined;
+  const sourceStory = storyOf(source);
+  const nextChapter = sourceStory
+    ? Math.max(0, ...chaptersOf(sourceStory.id).map((c) => c.chapter_no ?? 0)) + 1
+    : 2;
+  // vorheriges Chapter beim Erstellen abschließen
+  const [closeSource, setCloseSource] = useState(true);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSourceId(new URLSearchParams(window.location.search).get("chapter"));
+  }, []);
+  const [prefilled, setPrefilled] = useState(false);
+  useEffect(() => {
+    if (!source || prefilled) return;
+    // einmalig vorausfüllen, sobald die Ausgangsszene geladen ist
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPrefilled(true);
+    setPhone(source.location_area === PHONE_AREA);
+    setArea(source.location_area);
+    setLocationName(source.location_area === PHONE_AREA ? "" : source.location_name);
+    setDate(source.inplay_date);
+    setTw(source.trigger_warning);
+    setAu(Boolean(source.au));
+    setAuName(source.au_name ?? "");
+    setScript(source.format === "script");
+    setSelected(source.participant_ids);
+  }, [source, prefilled]);
+
   // Eigene Charaktere: Main Characters und zugeordnete Supporting Characters –
   // beide dürfen eine Szene eröffnen
   const myChars = currentPlayer
@@ -74,6 +111,7 @@ export default function NewScenePage() {
   // Eigene Charaktere, die an dieser Szene teilnehmen (für den ersten Post)
   const eligibleFirst = myChars.filter((c) => selected.includes(c.id));
   const subtitle = phone ? "Eröffne ein Telefonat." : "Eröffne einen neuen Thread.";
+
   const firstChar =
     firstCharId && eligibleFirst.some((c) => c.id === firstCharId)
       ? firstCharId
@@ -118,6 +156,10 @@ export default function NewScenePage() {
     });
     if (asDraft) saveDraft(id, firstChar, firstContent);
     else addPost(id, firstChar, firstContent);
+    if (source) {
+      addChapter(source.id, id);
+      if (closeSource && source.status === "active") updateScene(source.id, { status: "closed" });
+    }
     router.push(`/szenen/${id}`);
   }
 
@@ -126,9 +168,31 @@ export default function NewScenePage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-8 py-8">
-      <PageHeader title="Neue Szene"  subtitle={subtitle} width="max-w-6xl" />
+      <PageHeader title={source ? "Neues Chapter" : "Neue Szene"} subtitle={source ? "Zeitsprung – die Geschichte geht weiter." : subtitle} width="max-w-6xl" />
 
       <form onSubmit={submit} className="flex flex-col gap-5 max-w-2xl">
+        {source && (
+          <div className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-bg-surface p-4 text-[0.875rem] text-text-secondary">
+            <div className="flex items-start gap-2">
+              <Icon name="book" size={16} className="mt-0.5 shrink-0 text-accent" />
+              <span>
+                Wird <span className="text-text-primary">Chapter {nextChapter}</span> von „
+                {(sourceStory?.title ?? source.title).toLowerCase()}“
+                {!sourceStory && (
+                  <span className="text-text-tertiary">
+                    {" "}– „{source.title.toLowerCase()}“ wird Chapter 1. Den Titel für alle Chapters kannst du danach in der Szene ändern.
+                  </span>
+                )}
+                . Ort, Besetzung und AU sind übernommen und lassen sich ändern.
+              </span>
+            </div>
+            {source.status === "active" && (
+              <Toggle checked={closeSource} onChange={setCloseSource}>
+                „{source.title.toLowerCase()}“ dabei abschließen
+              </Toggle>
+            )}
+          </div>
+        )}
         <SceneHeaderField value={headerUrl} onChange={setHeaderUrl} />
 
         <label className="text-[0.875rem] text-text-secondary">

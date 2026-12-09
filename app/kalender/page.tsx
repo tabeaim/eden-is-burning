@@ -27,6 +27,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Icon } from "@/components/Icon";
 import { MultiSelect } from "@/components/MultiSelect";
 import { AuTag, SceneMatch, useLastEntry } from "@/components/SceneCard";
+import { ChapterTag } from "@/components/Chapters";
 import { DatePicker } from "@/components/DatePicker";
 import { SuggestInput } from "@/components/SuggestInput";
 import { areaName } from "@/lib/world";
@@ -674,6 +675,11 @@ function SceneEntry({
           {scene.au && (
             <span>
               · <AuTag scene={scene} />
+            </span>
+          )}
+          {scene.story_id && (
+            <span>
+              · <ChapterTag scene={scene} />
             </span>
           )}
         </FactsLine>
