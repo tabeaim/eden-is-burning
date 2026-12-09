@@ -12,22 +12,82 @@ import type { ContentLock } from "@/lib/types";
 // sehen stattdessen `LockedOverlay` mit der Grußbotschaft; alle anderen einen
 // kleinen Hinweis (`LockNote`), vor wem er versteckt ist.
 
-// Dialog: Spieler*innen wählen und eine Grußbotschaft schreiben. Ohne Auswahl
-// wird eine bestehende Sperre aufgehoben.
+// Dialog: Spieler*innen wählen und eine Grußbotschaft schreiben. Alle abwählen
+// und speichern hebt eine bestehende Sperre auf.
+// - mit `post`: nur diesen Post oder ab diesem Post alle folgenden (Phase)
+// - ohne `post`: die Szenen-Sperre (ganze Szene oder eine bestehende Phase)
+// - mit `onPick`: für einen Post, der erst noch geschrieben wird – speichert nichts,
+//   gibt nur die Auswahl zurück (`initial` = bisherige Auswahl)
+type Scope = "post" | "phase" | "scene";
 export function LockDialog({
   sceneId,
-  postId,
+  post,
   onClose,
+  onPick,
+  initial,
 }: {
   sceneId: string;
-  postId: string | null; // null = ganze Szene
+  post?: { id: string; post_number: number } | null;
   onClose: () => void;
+  onPick?: (hiddenFrom: string[], message: string) => void;
+  initial?: { hiddenFrom: string[]; message: string };
 }) {
   const { players, currentPlayer, isAdmin, lockOf, setLock } = useStore();
-  const existing = lockOf(sceneId, postId);
-  const [selected, setSelected] = useState<string[]>(existing?.hidden_from ?? []);
-  const [message, setMessage] = useState(existing?.message ?? "");
+  const postLock = post ? lockOf(sceneId, post.id) : undefined;
+  const sceneLock = lockOf(sceneId, null);
+  const phaseFrom = sceneLock?.from_post_number ?? null;
+  // Ausgangslage: die passende bestehende Sperre
+  const [scope, setScope] = useState<Scope>(() =>
+    onPick
+      ? "post"
+      : post
+        ? !postLock && sceneLock && phaseFrom === post.post_number
+          ? "phase"
+          : "post"
+        : phaseFrom != null
+          ? "phase"
+          : "scene",
+  );
+  // Bestehende Sperre zum gewählten Umfang (Phase und ganze Szene teilen sich den
+  // Platz der Szenen-Sperre)
+  const existing = onPick
+    ? undefined
+    : scope === "post"
+      ? postLock
+      : scope === "phase"
+        ? sceneLock?.from_post_number != null && (!post || sceneLock.from_post_number === post.post_number)
+          ? sceneLock
+          : undefined
+        : sceneLock?.from_post_number == null
+          ? sceneLock
+          : undefined;
+  const [selected, setSelected] = useState<string[]>(
+    () => initial?.hiddenFrom ?? existing?.hidden_from ?? [],
+  );
+  const [message, setMessage] = useState(() => initial?.message ?? existing?.message ?? "");
   const [filter, setFilter] = useState("");
+  function pickScope(next: Scope) {
+    setScope(next);
+    const target =
+      next === "post"
+        ? postLock
+        : next === "phase"
+          ? sceneLock?.from_post_number != null && (!post || sceneLock.from_post_number === post.post_number)
+            ? sceneLock
+            : undefined
+          : sceneLock?.from_post_number == null
+            ? sceneLock
+            : undefined;
+    setSelected(target?.hidden_from ?? []);
+    setMessage(target?.message ?? "");
+  }
+  // Ersetzt die neue Szenen-Sperre eine andere (ganze Szene ↔ Phase ↔ andere Phase)?
+  const replaces =
+    !onPick && scope !== "post" && sceneLock && !existing
+      ? sceneLock.from_post_number == null
+        ? "ersetzt die Sperre der ganzen Szene"
+        : `ersetzt die Sperre ab Post ${sceneLock.from_post_number}`
+      : null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -54,40 +114,78 @@ export function LockDialog({
   }
   // Speichern geht, sobald sich etwas geändert hat. Alle abgewählt: Speichern hebt
   // die Sperre auf (alle sehen wieder alles); ohne Sperre braucht es eine Auswahl.
-  const before = existing?.hidden_from ?? [];
-  const changed = existing
-    ? selected.length !== before.length ||
-      selected.some((id) => !before.includes(id)) ||
-      message.trim() !== (existing.message ?? "")
-    : selected.length > 0;
+  const before = existing?.hidden_from ?? initial?.hiddenFrom ?? [];
+  const beforeMessage = existing?.message ?? initial?.message ?? "";
+  const changed =
+    existing || (initial && initial.hiddenFrom.length > 0)
+      ? selected.length !== before.length ||
+        selected.some((id) => !before.includes(id)) ||
+        message.trim() !== beforeMessage.trim()
+      : selected.length > 0;
   function save() {
-    setLock(sceneId, postId, selected, message);
+    if (onPick) onPick(selected, message);
+    else if (scope === "post" && post) setLock(sceneId, post.id, selected, message);
+    else setLock(sceneId, null, selected, message, scope === "phase" ? (post?.post_number ?? phaseFrom) : null);
     onClose();
   }
   function lift() {
-    setLock(sceneId, postId, [], "");
+    if (onPick) onPick([], "");
+    else if (existing) setLock(sceneId, existing.post_id, [], "");
     onClose();
   }
 
-  const what = postId ? "Post" : "Szene";
+  const title = onPick
+    ? "Neuen Post verstecken"
+    : scope === "post"
+      ? "Post verstecken"
+      : scope === "phase"
+        ? "Szene ab hier verstecken"
+        : "Szene verstecken";
+  const scopes: { key: Scope; label: string }[] = onPick
+    ? []
+    : post
+      ? [
+          { key: "post", label: "Nur dieser Post" },
+          { key: "phase", label: `Ab diesem Post (${post.post_number})` },
+        ]
+      : phaseFrom != null
+        ? [
+            { key: "phase", label: `Ab Post ${phaseFrom}` },
+            { key: "scene", label: "Ganze Szene" },
+          ]
+        : [];
   return (
     <div onClick={onClose} className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4">
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`${what} verstecken`}
+        aria-label={title}
         onClick={(e) => e.stopPropagation()}
         className="flex max-h-[calc(100vh-2rem)] w-full max-w-md flex-col rounded-xl border border-border-subtle bg-bg-surface p-5 shadow-2xl shadow-black/70"
       >
         <div className="flex items-center gap-2 font-serif text-[1rem] text-text-primary">
           <Icon name="eye-off" size={16} className="text-accent" />
-          {what} verstecken
+          {title}
         </div>
-        <p className="mt-1.5 text-[0.875rem] leading-relaxed text-text-secondary">
-          {postId
-            ? "Der Post bleibt in der Szene stehen, aber die gewählten Spieler*innen sehen seinen Text nicht – auch nicht in Suche und Zitaten."
-            : "Die Szene bleibt in allen Listen, aber die gewählten Spieler*innen sehen keinen ihrer Posts – auch nicht in Suche und Zitaten."}
+        {scopes.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {scopes.map((o) => (
+              <Bubble key={o.key} onClick={() => pickScope(o.key)} tone={scope === o.key ? "accent" : "default"}>
+                {o.label}
+              </Bubble>
+            ))}
+          </div>
+        )}
+        <p className="mt-2 text-[0.875rem] leading-relaxed text-text-secondary">
+          {onPick
+            ? "Der Post ist vom Veröffentlichen an vor den gewählten Spieler*innen versteckt – sie sehen nur, dass es ihn gibt."
+            : scope === "post"
+              ? "Der Post bleibt in der Szene stehen, aber die gewählten Spieler*innen sehen seinen Text nicht – auch nicht in Suche und Zitaten."
+              : scope === "phase"
+                ? "Ab diesem Post sehen die gewählten Spieler*innen keinen Text mehr – auch nicht von neuen Posts, bis die Sperre aufgehoben wird. Was davor steht, bleibt sichtbar."
+                : "Die Szene bleibt in allen Listen, aber die gewählten Spieler*innen sehen keinen ihrer Posts – auch nicht in Suche und Zitaten."}
         </p>
+        {replaces && <p className="mt-1 text-[0.8125rem] text-accent">Speichern {replaces}.</p>}
 
         <div className="mt-4 text-[0.875rem] uppercase tracking-wider text-text-tertiary">Verstecken vor</div>
         {options.length > 8 && (
@@ -138,7 +236,7 @@ export function LockDialog({
         </p>
 
         <div className="mt-4 flex items-center justify-end gap-3">
-          {existing && (
+          {(existing || (initial && initial.hiddenFrom.length > 0)) && (
             <button
               onClick={lift}
               className="mr-auto text-[0.8125rem] text-text-tertiary hover:text-text-primary"
@@ -154,7 +252,7 @@ export function LockDialog({
             disabled={!changed}
             className="rounded-md bg-accent/90 px-4 py-1.5 text-[0.8125rem] font-medium text-black hover:bg-accent disabled:opacity-40"
           >
-            {existing ? "Speichern" : "Verstecken"}
+            {existing || onPick ? "Speichern" : "Verstecken"}
           </button>
         </div>
       </div>
@@ -177,13 +275,17 @@ function fakeLines(seed: string, count: number): number[] {
 // Was die Ausgesperrten anstelle des Texts sehen
 // Mit `onEdit` (nur Admins, die sich selbst ausgesperrt haben) steht ein Knopf
 // darunter, um die Sperre zu ändern oder aufzuheben.
+// `scene`: ganze Szene; `phase`: Szene ab einem Post (steht unter dem letzten
+// sichtbaren Post)
 export function LockedOverlay({
   lock,
   scene = false,
+  phase = false,
   onEdit,
 }: {
   lock: ContentLock;
   scene?: boolean;
+  phase?: boolean;
   onEdit?: () => void;
 }) {
   const { player } = useStore();
@@ -207,7 +309,11 @@ export function LockedOverlay({
           <Icon name="lock" size={18} />
         </div>
         <div className="mt-3 text-[0.75rem] uppercase tracking-[0.2em] text-text-tertiary">
-          {scene ? "Diese Szene ist für dich nicht sichtbar" : "Dieser Post ist für dich nicht sichtbar"}
+          {phase
+            ? "Ab hier ist die Szene für dich nicht sichtbar"
+            : scene
+              ? "Diese Szene ist für dich nicht sichtbar"
+              : "Dieser Post ist für dich nicht sichtbar"}
         </div>
         {lock.message ? (
           <figure className="mt-3 max-w-md">
@@ -243,7 +349,9 @@ export function LockedOverlay({
 export function LockNote({ lock, onEdit, className = "" }: { lock: ContentLock; onEdit?: () => void; className?: string }) {
   const { player } = useStore();
   const names = lock.hidden_from.map((id) => player(id)?.username).filter(Boolean).join(", ");
-  const label = `Versteckt vor ${names || "niemandem"}`;
+  const label = `Versteckt vor ${names || "niemandem"}${
+    lock.from_post_number != null ? ` ab Post ${lock.from_post_number}` : ""
+  }`;
   const cls = `inline-flex items-center gap-1 text-[0.75rem] text-text-tertiary ${className}`;
   return onEdit ? (
     <button onClick={onEdit} title="Ändern, vor wem das versteckt ist" className={`${cls} hover:text-accent`}>

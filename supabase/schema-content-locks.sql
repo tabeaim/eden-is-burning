@@ -1,5 +1,6 @@
--- Inhalte verstecken: einzelne Posts oder ganze Szenen vor bestimmten
--- Spieler*innen verbergen. Der Post bzw. die Szene bleibt sichtbar (Titel,
+-- Inhalte verstecken: einzelne Posts, ganze Szenen oder eine Szene ab einem
+-- bestimmten Post (Phasensperre, gilt auch für alle neuen Posts danach) vor
+-- bestimmten Spieler*innen verbergen. Der Post bzw. die Szene bleibt sichtbar (Titel,
 -- Charakter, Datum), nur der Text nicht – die Ausgesperrten sehen stattdessen ein
 -- Overlay mit einer optionalen Grußbotschaft.
 --
@@ -22,15 +23,35 @@
 create table if not exists content_locks (
   id          text primary key,
   scene_id    text not null references scenes(id) on delete cascade,
-  post_id     text references posts(id) on delete cascade, -- leer = ganze Szene
+  post_id     text,                                        -- leer = Szene (ganz oder ab Post)
   hidden_from text[] not null default '{}',                -- Spieler*innen-IDs
   message     text,                                        -- Grußbotschaft
   created_by  text references players(id) on delete set null,
   created_at  timestamptz not null default now()
 );
+-- Phasensperre: ohne post_id und mit Nummer gilt die Sperre ab diesem Post
+-- (einschließlich) für alle folgenden, auch neue
+alter table content_locks add column if not exists from_post_number int;
 create unique index if not exists content_locks_target
   on content_locks (scene_id, coalesce(post_id, ''));
 create index if not exists content_locks_post on content_locks (post_id);
+
+-- Ein Post lässt sich schon beim Schreiben verstecken: Die Sperre wird VOR dem
+-- Post gespeichert, damit er nie ungeschützt in der Datenbank (und in den
+-- Live-Updates) steht. Darum kein Fremdschlüssel auf posts; aufgeräumt wird
+-- beim Löschen des Posts per Trigger.
+alter table content_locks drop constraint if exists content_locks_post_id_fkey;
+
+create or replace function public.content_locks_cleanup()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  delete from content_locks where post_id = old.id;
+  return old;
+end $$;
+
+drop trigger if exists content_locks_cleanup on posts;
+create trigger content_locks_cleanup after delete on posts
+  for each row execute function public.content_locks_cleanup();
 
 -- === 2) Hilfsfunktionen ======================================================
 create or replace function public.current_player_id()
@@ -69,6 +90,8 @@ returns boolean language sql security definer stable set search_path = public as
         select 1 from posts p where p.id = p_post and p.scene_id = p_scene
           and public.can_write_as(p.character_id)
       )
+      -- Post noch nicht veröffentlicht (Sperre beim Schreiben)
+      or not exists (select 1 from posts p where p.id = p_post)
       else exists (
         select 1 from scenes s, unnest(s.participant_ids) as cid
         where s.id = p_scene and public.can_write_as(cid)
@@ -76,14 +99,23 @@ returns boolean language sql security definer stable set search_path = public as
     end;
 $$;
 
--- Ist dieser Post (bzw. die ganze Szene) vor mir versteckt?
+-- Ist dieser Post vor mir versteckt? (eigene Sperre, ganze Szene oder Phase)
 create or replace function public.hidden_for_me(p_scene text, p_post text)
 returns boolean language sql security definer stable set search_path = public as $$
   select exists (
     select 1 from content_locks l
     where l.scene_id = p_scene
-      and (l.post_id is null or l.post_id = p_post)
       and public.current_player_id() = any (l.hidden_from)
+      and (
+        l.post_id = p_post
+        or (
+          l.post_id is null
+          and (
+            l.from_post_number is null
+            or l.from_post_number <= (select p.post_number from posts p where p.id = p_post)
+          )
+        )
+      )
   );
 $$;
 

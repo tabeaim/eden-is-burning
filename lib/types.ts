@@ -340,6 +340,9 @@ export interface ContentLock {
   id: string;
   scene_id: string;
   post_id: string | null;
+  // Phasensperre (nur ohne post_id): gilt ab diesem Post für alle folgenden, auch
+  // neue; leer = ganze Szene
+  from_post_number?: number | null;
   hidden_from: string[]; // Spieler*innen-IDs
   message: string | null;
   created_by: string | null;

@@ -120,16 +120,27 @@ interface StoreValue extends PersistedState {
   // Szene von Hand abonnieren / abbestellen (Glocke im Szenenkopf)
   setSubscribed: (itemId: string, on: boolean) => void;
   // mutations
-  addPost: (sceneId: string, characterId: string, content: string) => void;
+  // `lock`: Post gleich beim Veröffentlichen vor diesen Spieler*innen verstecken
+  addPost: (sceneId: string, characterId: string, content: string, lock?: NewPostLock) => void;
   updatePost: (postId: string, content: string, characterId?: string) => void;
   deletePost: (postId: string) => void;
   // Inhalt verstecken: Sperre eines Posts (postId) oder der ganzen Szene (null)
+  // (ohne postId: die Szenen-Sperre – ganz oder ab einem Post)
   lockOf: (sceneId: string, postId: string | null) => ContentLock | undefined;
-  // Ist der Post (bzw. ohne postId die Szene) vor mir versteckt? Liefert die Sperre.
-  lockedForMe: (sceneId: string, postId?: string) => ContentLock | undefined;
+  // Ist der Post vor mir versteckt (eigene Sperre, ganze Szene oder Phase)? Ohne
+  // Post: ist die ganze Szene vor mir versteckt? Liefert die Sperre.
+  lockedForMe: (sceneId: string, post?: Pick<Post, "id" | "post_number">) => ContentLock | undefined;
   canLock: (sceneId: string, postId: string | null) => boolean;
-  // Leere Liste hebt die Sperre auf
-  setLock: (sceneId: string, postId: string | null, hiddenFrom: string[], message: string) => void;
+  // Darf ich einen neuen Post schon beim Schreiben verstecken?
+  canLockNewPost: boolean;
+  // Leere Liste hebt die Sperre auf. `fromPostNumber` (nur ohne postId): Phasensperre
+  setLock: (
+    sceneId: string,
+    postId: string | null,
+    hiddenFrom: string[],
+    message: string,
+    fromPostNumber?: number | null,
+  ) => void;
   // Entwürfe für Antworten: nur für die Person sichtbar, die sie geschrieben hat
   drafts: PostDraft[];
   saveDraft: (sceneId: string, characterId: string, content: string, draftId?: string) => void;
@@ -341,6 +352,18 @@ const NO_POSTS: Post[] = [];
 // Posts ohne Text: genug für Zähler, „wer ist dran" und „zuletzt aktiv"
 // Inhalt verstecken: vorerst dürfen nur Admins Posts und Szenen sperren
 const LOCKS_ADMIN_ONLY = true;
+
+export interface NewPostLock {
+  hiddenFrom: string[];
+  message: string;
+}
+
+// Deckt die Sperre diesen Post ab? (eigene, ganze Szene oder ab einem Post)
+export function lockCovers(l: ContentLock, p: Pick<Post, "id" | "scene_id" | "post_number">): boolean {
+  if (l.scene_id !== p.scene_id) return false;
+  if (l.post_id) return l.post_id === p.id;
+  return l.from_post_number == null || p.post_number >= l.from_post_number;
+}
 
 const POST_HEAD = "id,scene_id,character_id,post_number,created_at";
 
@@ -1181,33 +1204,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     () => (myPlayerId ? state.contentLocks.filter((l) => l.hidden_from.includes(myPlayerId)) : []),
     [state.contentLocks, myPlayerId],
   );
-  const lockCover = useMemo(
-    () => ({
-      scenes: new Set(myLocks.filter((l) => !l.post_id).map((l) => l.scene_id)),
-      posts: new Set(myLocks.flatMap((l) => (l.post_id ? [l.post_id] : []))),
-    }),
-    [myLocks],
-  );
+  const lockScenes = useMemo(() => new Set(myLocks.map((l) => l.scene_id)), [myLocks]);
   const shownPosts = useMemo(() => {
     if (myLocks.length === 0) return state.posts;
     return state.posts.map((p) =>
-      !p.hidden && (lockCover.scenes.has(p.scene_id) || lockCover.posts.has(p.id))
+      !p.hidden && lockScenes.has(p.scene_id) && myLocks.some((l) => lockCovers(l, p))
         ? { ...p, content: "", partial: false, hidden: true }
         : p,
     );
-  }, [state.posts, myLocks, lockCover]);
-  const shownQuotes = useMemo(
-    () =>
-      myLocks.length === 0
-        ? state.quotes
-        : state.quotes.filter((q) => !lockCover.scenes.has(q.scene_id) && !lockCover.posts.has(q.post_id)),
-    [state.quotes, myLocks, lockCover],
-  );
+  }, [state.posts, myLocks, lockScenes]);
+  const shownQuotes = useMemo(() => {
+    if (myLocks.length === 0) return state.quotes;
+    const hiddenIds = new Set(shownPosts.filter((p) => p.hidden).map((p) => p.id));
+    return state.quotes.filter((q) => !hiddenIds.has(q.post_id));
+  }, [state.quotes, myLocks, shownPosts]);
   // Fällt eine Sperre weg (oder werde ich von der Liste genommen), Texte und
   // Zitate der Szene frisch holen
   const lockKeys = useRef(new Map<string, string>());
   useEffect(() => {
-    const now = new Map(myLocks.map((l) => [l.id, l.scene_id]));
+    // Schlüssel mit Phasenbeginn: wird die Phase nach hinten verschoben, kommen
+    // die freigewordenen Posts auch neu
+    const now = new Map(myLocks.map((l) => [`${l.id}@${l.from_post_number ?? ""}`, l.scene_id]));
     const reload = new Set<string>();
     for (const [id, sceneId] of lockKeys.current) if (!now.has(id)) reload.add(sceneId);
     lockKeys.current = now;
@@ -1379,7 +1396,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addPost = useCallback(
-    (sceneId: string, characterId: string, content: string) => {
+    (sceneId: string, characterId: string, content: string, lock?: NewPostLock) => {
       setState((s) => {
         const scenePosts = s.posts.filter((p) => p.scene_id === sceneId);
         const nextNumber =
@@ -1394,7 +1411,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           post_number: nextNumber,
           created_at: new Date().toISOString(),
         };
-        persist("addPost", afterScene(sceneId, () => supabase.from("posts").insert(post)));
+        // Gleich versteckt: erst die Sperre speichern, dann den Post – so steht er
+        // nie ungeschützt in der Datenbank. Scheitert die Sperre, bleibt der Post
+        // unveröffentlicht (Fehlermeldung), statt offen dazustehen.
+        const lockRow: ContentLock | null =
+          lock && lock.hiddenFrom.length > 0
+            ? {
+                id: uid("lock"),
+                scene_id: sceneId,
+                post_id: post.id,
+                from_post_number: null,
+                hidden_from: [...new Set(lock.hiddenFrom)],
+                message: lock.message.trim() || null,
+                created_by: currentPlayer?.id ?? null,
+                created_at: post.created_at,
+              }
+            : null;
+        persist(
+          "addPost",
+          afterScene(sceneId, async () => {
+            if (lockRow) {
+              const r = await supabase.from("content_locks").insert(lockRow);
+              if (r.error) return r;
+            }
+            return supabase.from("posts").insert(post);
+          }),
+        );
         // Manuelle Zug-Übergabe nach einem Post wieder aufheben
         const sc = s.scenes.find((x) => x.id === sceneId);
         let scenes = s.scenes;
@@ -1415,10 +1457,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           );
           scenes = scenes.map((x) => (x.id === sceneId ? { ...x, draft: false } : x));
         }
-        return { ...s, posts: [...s.posts, post], scenes };
+        return {
+          ...s,
+          posts: [...s.posts, post],
+          scenes,
+          contentLocks: lockRow ? [...s.contentLocks, lockRow] : s.contentLocks,
+        };
       });
     },
-    [subscribe],
+    [subscribe, currentPlayer],
   );
 
   // Text ändern – und auf Wunsch den Charakter, als der gepostet wurde
@@ -2050,10 +2097,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [state.contentLocks],
   );
   const lockedForMe = useCallback(
-    (sceneId: string, postId?: string) =>
-      myLocks.find((l) => l.scene_id === sceneId && (!l.post_id || l.post_id === postId)),
+    (sceneId: string, post?: Pick<Post, "id" | "post_number">) =>
+      post
+        ? myLocks.find((l) => lockCovers(l, { ...post, scene_id: sceneId }))
+        : myLocks.find((l) => l.scene_id === sceneId && !l.post_id && l.from_post_number == null),
     [myLocks],
   );
+  const canLockNewPost = !!currentPlayer && (!!currentPlayer.is_admin || !LOCKS_ADMIN_ONLY);
   // Post: wer als dessen Charakter schreiben darf; Szene: wer mitspielt; Admins
   // immer. Wer selbst ausgesperrt ist, ändert die Sperre nicht.
   const canLock = useCallback(
@@ -2076,7 +2126,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [currentPlayer, state.contentLocks, state.posts, state.scenes, canWriteAs],
   );
   const setLock = useCallback(
-    (sceneId: string, postId: string | null, hiddenFrom: string[], message: string) => {
+    (sceneId: string, postId: string | null, hiddenFrom: string[], message: string, fromPostNumber: number | null = null) => {
       setState((s) => {
         const existing = s.contentLocks.find((l) => l.scene_id === sceneId && (l.post_id ?? null) === postId);
         if (hiddenFrom.length === 0) {
@@ -2088,6 +2138,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           id: existing?.id ?? uid("lock"),
           scene_id: sceneId,
           post_id: postId,
+          from_post_number: postId ? null : fromPostNumber,
           hidden_from: [...new Set(hiddenFrom)],
           message: message.trim() || null,
           created_by: existing?.created_by ?? currentPlayer?.id ?? null,
@@ -2881,6 +2932,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       lockedForMe,
       canLock,
       setLock,
+      canLockNewPost,
       drafts,
       saveDraft,
       deleteDraft,
@@ -2970,6 +3022,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       state,
       shownPosts,
       shownQuotes,
+      canLockNewPost,
       visibleScenes,
       activePlayers,
       deletedPlayers,
