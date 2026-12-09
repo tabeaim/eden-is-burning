@@ -52,6 +52,7 @@ export function LockDialog({
   function toggle(id: string) {
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   }
+  // Alle abgewählt: Speichern hebt die Sperre auf (alle sehen wieder alles)
   function save() {
     setLock(sceneId, postId, selected, message);
     onClose();
@@ -113,6 +114,11 @@ export function LockDialog({
             <span className="text-[0.8125rem] text-text-tertiary">Niemand gefunden.</span>
           )}
         </div>
+        {existing && selected.length === 0 && (
+          <p className="mt-2 text-[0.8125rem] text-accent">
+            Niemand mehr ausgewählt – nach dem Speichern sehen alle wieder alles.
+          </p>
+        )}
 
         <label className="mt-4 block text-[0.875rem] text-text-secondary">
           Grußbotschaft <span className="text-text-tertiary">(optional)</span>
@@ -143,7 +149,8 @@ export function LockDialog({
           </button>
           <button
             onClick={save}
-            disabled={selected.length === 0}
+            disabled={selected.length === 0 && !existing}
+            title={existing && selected.length === 0 ? "Niemand mehr ausgewählt – alle sehen wieder alles" : undefined}
             className="rounded-md bg-accent/90 px-4 py-1.5 text-[0.8125rem] font-medium text-black hover:bg-accent disabled:opacity-40"
           >
             {existing ? "Speichern" : "Verstecken"}
@@ -235,7 +242,7 @@ export function LockedOverlay({
 export function LockNote({ lock, onEdit, className = "" }: { lock: ContentLock; onEdit?: () => void; className?: string }) {
   const { player } = useStore();
   const names = lock.hidden_from.map((id) => player(id)?.username).filter(Boolean).join(", ");
-  const label = `versteckt vor ${names || "niemandem"}`;
+  const label = `Versteckt vor ${names || "niemandem"}`;
   const cls = `inline-flex items-center gap-1 text-[0.75rem] text-text-tertiary ${className}`;
   return onEdit ? (
     <button onClick={onEdit} title="Ändern, vor wem das versteckt ist" className={`${cls} hover:text-accent`}>

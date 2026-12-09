@@ -301,7 +301,6 @@ export default function ScenePage({
   // Inhalt verstecken: ist die ganze Szene vor mir versteckt, steht statt der Posts
   // das Overlay da (und antworten geht nicht); sonst sehen alle anderen, vor wem
   const sceneLockedForMe = store.lockedForMe(scene.id);
-  const sceneLock = store.lockOf(scene.id, null);
   const canReply =
     scene.status === "active" && !!currentPlayer && !sceneLockedForMe && myChars.length + extras.length > 0;
   const sceneId = scene.id;
@@ -361,14 +360,6 @@ export default function ScenePage({
       {/* Trennlinie zur Seite */}
       <div className="border-b border-border-subtle mb-4" />
 
-      {sceneLock && !sceneLockedForMe && (
-        <div className="mb-4">
-          <LockNote
-            lock={sceneLock}
-            onEdit={store.canLock(scene.id, null) ? () => setLockingScene(true) : undefined}
-          />
-        </div>
-      )}
       {lockingScene && <LockDialog sceneId={scene.id} postId={null} onClose={() => setLockingScene(false)} />}
 
       {sceneLockedForMe && (
@@ -543,8 +534,18 @@ function SceneHeader({
   search: SceneSearch;
   onLock: () => void;
 }) {
-  const { updateScene, locationsOf, isAdmin, isSubscribed, setSubscribed, currentPlayer, charactersOf, canLock, lockOf } =
-    useStore();
+  const {
+    updateScene,
+    locationsOf,
+    isAdmin,
+    isSubscribed,
+    setSubscribed,
+    currentPlayer,
+    charactersOf,
+    canLock,
+    lockOf,
+    lockedForMe,
+  } = useStore();
   const character = useCharacterIn(scene);
   // Glocke: Szenen ohne eigenen Main Character lassen sich abonnieren (dann
   // zählen sie im Menü mit und klingeln). Mit eigenem Charakter ohnehin.
@@ -682,6 +683,12 @@ function SceneHeader({
       <SceneSearchToggle search={search} />
     </div>
   );
+  // Szene versteckt: Hinweis für alle anderen, vor wem – unter den Knöpfen
+  const sceneLock = lockOf(scene.id, null);
+  const lockNote = (className: string) =>
+    sceneLock && !lockedForMe(scene.id) ? (
+      <LockNote lock={sceneLock} onEdit={canLock(scene.id, null) ? onLock : undefined} className={className} />
+    ) : null;
 
   return (
     <div className="mb-6">
@@ -725,6 +732,7 @@ function SceneHeader({
 
         <div className="ml-auto flex flex-col items-end gap-2 max-md:hidden md:shrink-0">
           {actions}
+          {lockNote("")}
         </div>
       </div>
 
@@ -759,7 +767,11 @@ function SceneHeader({
       </div>
 
       {/* Am Handy: Buttons unter Ort und Datum */}
-      <div className="mt-3 md:hidden">{actions}</div>
+      {/* Handy: Hinweis links in derselben Zeile wie die Knöpfe, spart eine Zeile */}
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2 md:hidden">
+        {lockNote("mr-auto")}
+        {actions}
+      </div>
 
       {/* Beschreibungssatz */}
       {scene.summary && (
