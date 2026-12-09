@@ -87,7 +87,9 @@ Genau zwei Varianten:
 
 Zeitangaben zu Posts immer als Datum + Uhrzeit, nie relativ („vor 18 Stunden").
 
-1. **`SceneCard`** – ausführliche Karte, zweizeilig: oben der Titel; darunter
+1. **`SceneCard`** – ausführliche Karte, zweizeilig: oben der Titel (immer
+   einzeilig, zu lange mit … gekürzt, ganz im Tooltip; bei Chapters darunter das
+   Chapter-Etikett); darunter
    links alle Beteiligten in **einer** Bubble (zusammengerückte Avatare + Vornamen;
    wer dran ist: Avatar mit Akzent-Ring, Name in der Akzentfarbe mit Flamme) und
    Ort (reiner Text, führt aufs Ortsprofil) · Datum (numerisch, ohne Inplay-Uhrzeit).
@@ -118,11 +120,10 @@ eigene Szene mit eigenem Titel, Datum, Ort und eigenen Posts und wird überall
 einzeln gelistet; die Oberszene hat einen eigenen Titel für alles
 (`scene_stories`, `supabase/schema-scene-chapters.sql`).
 
-- **Kennzeichnung in Listen:** Die SceneCard trägt direkt hinter dem Titel ein
-  kleines Etikett (`ChapterBadge`, 0.75rem, höchstens 9rem breit): oranges
-  Buch-Icon, die Nummer und kursiv der Anfang des Oberszenen-Titels, mit …
-  gekürzt (ganz im Tooltip). Titel und Etikett bleiben in einer Zeile: Ein
-  langer Szenentitel wird dann mit … gekürzt, das Etikett nie. So hat es neben AU-Tag, TW & Co. Platz.
+- **Kennzeichnung in Listen:** Die SceneCard trägt unter dem Titel in eigener
+  Zeile ein kleines Etikett (`ChapterBadge`, 0.75rem): oranges Buch-Icon, die
+  Nummer und kursiv der Titel der Oberszene, bei Bedarf mit … gekürzt (ganz im
+  Tooltip). Karten ohne Chapter haben diese Zeile nicht.
   In der SceneRow und der Timeline steht `ChapterTag` in der Faktenzeile
   hinter Datum und AU („Chapter 2 · *titel der oberszene*"). Über die SceneCard
   gilt das auch für Profile und Dashboard.

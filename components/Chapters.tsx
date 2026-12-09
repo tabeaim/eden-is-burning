@@ -37,8 +37,8 @@ export function ChapterTag({ scene }: { scene: Scene }) {
   );
 }
 
-// Kleines Etikett direkt hinter dem Titel der Szenen-Karten: Buch-Icon, Nummer
-// und der Anfang des Oberszenen-Titels (mit … gekürzt, ganz im Tooltip). Bewusst knapp, damit es
+// Kleines Etikett unter dem Titel der Szenen-Karten: Buch-Icon, Nummer und der
+// Oberszenen-Titel (bei Bedarf mit … gekürzt, ganz im Tooltip). Bewusst knapp, damit es
 // neben AU, TW & Co. Platz hat.
 export function ChapterBadge({ scene }: { scene: Scene }) {
   const { storyOf } = useStore();
@@ -47,7 +47,7 @@ export function ChapterBadge({ scene }: { scene: Scene }) {
   return (
     <span
       title={`Chapter ${scene.chapter_no ?? "?"} von „${story.title}“`}
-      className="relative z-10 ml-2 inline-flex max-w-[9rem] shrink-0 items-center gap-1 whitespace-nowrap rounded bg-white/[0.06] px-1.5 py-px align-[0.1em] font-sans text-[0.75rem] leading-snug text-text-tertiary"
+      className="relative z-10 inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded bg-white/[0.06] px-1.5 py-px font-sans text-[0.75rem] leading-snug text-text-tertiary"
     >
       <Icon name="book" size={11} className="shrink-0 text-accent" />
       <span className="shrink-0">{scene.chapter_no ?? "?"}</span>
