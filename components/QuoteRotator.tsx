@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { Icon } from "./Icon";
+import { RichText } from "./RichText";
 
 // Wechselnde Szenenzitate (wie "ALLE SZENENZITATE" im Forum-Header)
 export function QuoteRotator() {
@@ -49,7 +50,7 @@ export function QuoteRotator() {
       <div key={q.id} className="animate-[fadein_0.5s_ease]">
         <p className="text-left text-[1.125rem] leading-snug text-text-primary">
           <span aria-hidden className="mr-1.5 text-[2.125rem] leading-none text-accent">„</span>
-          {q.text}
+          <RichText inline html={q.text} />
         </p>
         <div className="mt-1.5 text-[0.875rem] text-text-secondary">
           {c && (

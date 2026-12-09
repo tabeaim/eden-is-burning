@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Icon } from "@/components/Icon";
 import { useStore } from "@/lib/store";
 import { infoIcon, infoPages, infoSlug } from "@/lib/info";
+import { RichText } from "@/components/RichText";
 
 const field =
   "w-full bg-bg-primary border border-border-subtle rounded-md px-3 py-2 text-[0.875rem] text-text-primary outline-none focus:border-white/20";
@@ -92,7 +93,7 @@ export default function InfoPage() {
               {p.title}
               <span className="text-accent">.</span>
             </h2>
-            {p.text && <p className="mt-2 text-[0.875rem] leading-relaxed text-text-secondary">{p.text}</p>}
+            {p.text && <RichText html={p.text} className="mt-2 text-[0.875rem] leading-relaxed text-text-secondary" />}
             <span className="mt-auto pt-4 inline-flex items-center gap-1 text-[0.8125rem] text-text-tertiary group-hover:text-accent">
               Öffnen <Icon name="arrow-right" size={12} />
             </span>

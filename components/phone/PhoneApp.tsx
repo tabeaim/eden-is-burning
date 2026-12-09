@@ -28,6 +28,7 @@ import { Sheet, SheetButton, SheetList } from "@/components/phone/Sheet";
 import { useLongPress } from "@/components/phone/useLongPress";
 import { CALL_TO_KEY, MAILBOX_KEY, SMS_TO_KEY, VOICEMAIL_MAX } from "@/lib/phone";
 import { RichText } from "@/components/RichText";
+import { plainText } from "@/lib/html";
 
 const first = (c: Character | undefined) => c?.name.split(" ")[0] ?? "?";
 const when = (c: Pick<PhoneCall, "inplay_date" | "inplay_time">) =>
@@ -188,7 +189,7 @@ export function PhoneApp({ initialView }: { initialView: "log" | "contacts" }) {
                     {/* auf die Mailbox gesprochen: eine Zeile, antippen zeigt alles */}
                     {c.voicemail && (
                       <span className="mt-0.5 block truncate text-[0.8125rem] text-text-secondary">
-                        „{c.voicemail}“
+                        „{plainText(c.voicemail)}“
                       </span>
                     )}
                   </span>

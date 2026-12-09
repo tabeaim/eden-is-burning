@@ -129,7 +129,7 @@ export function PhonePreview({ character }: { character: Character }) {
                 )}
               </div>
               {photos[photo].caption && (
-                <p className="shrink-0 px-3 pb-3 pt-2 text-center text-[0.875rem] text-white/85">{photos[photo].caption}</p>
+                <RichText inline html={photos[photo].caption} className="block shrink-0 px-3 pb-3 pt-2 text-center text-[0.875rem] text-white/85" />
               )}
             </div>
           )}

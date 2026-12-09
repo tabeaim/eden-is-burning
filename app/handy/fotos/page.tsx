@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Icon } from "@/components/Icon";
 import { PhoneFrame, PhoneHeader, useMyPhone } from "@/components/phone/PhoneFrame";
 import { useDragSort } from "@/lib/useDragSort";
+import { plainText } from "@/lib/html";
 
 const newId = () => `photo_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -177,7 +178,7 @@ export default function PhotosPage() {
               <button
                 onClick={() => !ordering && setOpenId(p.id)}
                 disabled={ordering}
-                aria-label={p.caption || `Foto ${i + 1}`}
+                aria-label={plainText(p.caption) || `Foto ${i + 1}`}
                 className="block h-full w-full"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -236,7 +237,7 @@ export default function PhotosPage() {
           </div>
           <div className="relative flex min-h-0 flex-1 items-center justify-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={open.url} alt={open.caption ?? ""} className="max-h-full max-w-full object-contain" />
+            <img src={open.url} alt={plainText(open.caption)} className="max-h-full max-w-full object-contain" />
             {photos.length > 0 && (
               <>
                 <button
