@@ -23,7 +23,7 @@ export function LockDialog({
   postId: string | null; // null = ganze Szene
   onClose: () => void;
 }) {
-  const { players, currentPlayer, lockOf, setLock } = useStore();
+  const { players, currentPlayer, isAdmin, lockOf, setLock } = useStore();
   const existing = lockOf(sceneId, postId);
   const [selected, setSelected] = useState<string[]>(existing?.hidden_from ?? []);
   const [message, setMessage] = useState(existing?.message ?? "");
@@ -35,13 +35,16 @@ export function LockDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  // Wählbar: alle freigeschalteten Spieler*innen außer mir, alphabetisch
+  // Wählbar: alle freigeschalteten Spieler*innen außer mir, alphabetisch. Admins
+  // dürfen sich (zum Testen) auch selbst aussperren – sie stehen dann vorn.
   const options = useMemo(
     () =>
       players
-        .filter((p) => p.approved !== false && p.id !== currentPlayer?.id)
-        .sort((a, b) => a.username.localeCompare(b.username, "de")),
-    [players, currentPlayer],
+        .filter((p) => p.approved !== false && (isAdmin || p.id !== currentPlayer?.id))
+        .sort((a, b) =>
+          a.id === currentPlayer?.id ? -1 : b.id === currentPlayer?.id ? 1 : a.username.localeCompare(b.username, "de"),
+        ),
+    [players, currentPlayer, isAdmin],
   );
   const q = filter.trim().toLowerCase();
   const shown = q ? options.filter((p) => p.username.toLowerCase().includes(q)) : options;
@@ -101,7 +104,7 @@ export function LockDialog({
                   <img src={playerImage(p)} alt="" className="h-5 w-5 rounded-full object-cover" />
                 }
               >
-                {p.username}
+                {p.id === currentPlayer?.id ? `${p.username} (ich, zum Testen)` : p.username}
                 {on && <Icon name="eye-off" size={12} className="text-accent" />}
               </Bubble>
             );
@@ -164,7 +167,17 @@ function fakeLines(seed: string, count: number): number[] {
 }
 
 // Was die Ausgesperrten anstelle des Texts sehen
-export function LockedOverlay({ lock, scene = false }: { lock: ContentLock; scene?: boolean }) {
+// Mit `onEdit` (nur Admins, die sich selbst ausgesperrt haben) steht ein Knopf
+// darunter, um die Sperre zu ändern oder aufzuheben.
+export function LockedOverlay({
+  lock,
+  scene = false,
+  onEdit,
+}: {
+  lock: ContentLock;
+  scene?: boolean;
+  onEdit?: () => void;
+}) {
   const { player } = useStore();
   const author = lock.created_by ? player(lock.created_by) : undefined;
   const lines = useMemo(() => fakeLines(lock.id, scene ? 16 : 9), [lock.id, scene]);
@@ -203,6 +216,14 @@ export function LockedOverlay({ lock, scene = false }: { lock: ContentLock; scen
           <p className="mt-2 max-w-sm text-[0.875rem] text-text-secondary">
             {author ? `${author.username} hat den Inhalt vor dir versteckt.` : "Der Inhalt ist vor dir versteckt."}
           </p>
+        )}
+        {onEdit && (
+          <button
+            onClick={onEdit}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-white/[0.04] px-3 py-1.5 text-[0.8125rem] text-text-secondary hover:bg-white/[0.08] hover:text-text-primary"
+          >
+            <Icon name="eye-off" size={14} /> Sperre ändern (Admin)
+          </button>
         )}
       </div>
     </div>

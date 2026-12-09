@@ -10,7 +10,8 @@
 --
 -- Sperren darf: bei einem Post, wer als dessen Charakter schreiben darf; bei einer
 -- Szene, wer mit einem eigenen Charakter mitspielt; Admins immer. Wer selbst
--- ausgesperrt ist, kann die Sperre nicht ändern.
+-- ausgesperrt ist, kann die Sperre nicht ändern – außer Admins: Sie dürfen sich
+-- (zum Testen) auch selbst aussperren und die Sperre wieder aufheben.
 --
 -- Setzt schema-auth.sql, schema-npcs.sql, schema-npc-owners.sql,
 -- schema-npc-tiers.sql und schema-trash.sql voraus.
@@ -99,7 +100,7 @@ create policy "content_locks insert" on content_locks for insert to authenticate
   with check (
     public.is_approved()
     and public.can_lock(scene_id, post_id)
-    and not (public.current_player_id() = any (hidden_from))
+    and (public.is_admin() or not (public.current_player_id() = any (hidden_from)))
   );
 
 drop policy if exists "content_locks update" on content_locks;
@@ -107,11 +108,11 @@ create policy "content_locks update" on content_locks for update to authenticate
   using (
     public.is_approved()
     and public.can_lock(scene_id, post_id)
-    and not (public.current_player_id() = any (hidden_from))
+    and (public.is_admin() or not (public.current_player_id() = any (hidden_from)))
   )
   with check (
     public.can_lock(scene_id, post_id)
-    and not (public.current_player_id() = any (hidden_from))
+    and (public.is_admin() or not (public.current_player_id() = any (hidden_from)))
   );
 
 drop policy if exists "content_locks delete" on content_locks;
@@ -119,7 +120,7 @@ create policy "content_locks delete" on content_locks for delete to authenticate
   using (
     public.is_approved()
     and public.can_lock(scene_id, post_id)
-    and not (public.current_player_id() = any (hidden_from))
+    and (public.is_admin() or not (public.current_player_id() = any (hidden_from)))
   );
 
 grant select, insert, update, delete on content_locks to authenticated;

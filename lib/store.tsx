@@ -2056,9 +2056,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const canLock = useCallback(
     (sceneId: string, postId: string | null) => {
       if (!currentPlayer) return false;
+      // Admins dürfen alles – auch sich selbst aussperren und wieder entsperren (zum Testen)
+      if (currentPlayer.is_admin) return true;
       const existing = state.contentLocks.find((l) => l.scene_id === sceneId && (l.post_id ?? null) === postId);
       if (existing?.hidden_from.includes(currentPlayer.id)) return false;
-      if (currentPlayer.is_admin) return true;
       if (postId) {
         const post = state.posts.find((p) => p.id === postId);
         return !!post && canWriteAs(post.character_id);

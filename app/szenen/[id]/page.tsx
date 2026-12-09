@@ -371,7 +371,13 @@ export default function ScenePage({
       )}
       {lockingScene && <LockDialog sceneId={scene.id} postId={null} onClose={() => setLockingScene(false)} />}
 
-      {sceneLockedForMe && <LockedOverlay lock={sceneLockedForMe} scene />}
+      {sceneLockedForMe && (
+        <LockedOverlay
+          lock={sceneLockedForMe}
+          scene
+          onEdit={store.isAdmin ? () => setLockingScene(true) : undefined}
+        />
+      )}
 
 
       {/* Trefferleiste der Post-Text-Suche */}
@@ -1050,8 +1056,10 @@ function PostRow({
         </div>
         <div className="post-layout flex flex-col md:flex-row gap-3 md:gap-7 items-start">
           {card}
+          {locking && <LockDialog sceneId={post.scene_id} postId={post.id} onClose={() => setLocking(false)} />}
           {myLock ? (
-            <LockedOverlay lock={myLock} />
+            // Admins, die sich selbst ausgesperrt haben, können hier wieder entsperren
+            <LockedOverlay lock={myLock} onEdit={isAdmin && myLock.post_id ? () => setLocking(true) : undefined} />
           ) : (
             // Sperre (noch) nicht geladen: neutral, ohne Grußbotschaft
             <div className="post-box flex-1 min-w-0 py-10 text-center text-[0.875rem] text-text-tertiary">
