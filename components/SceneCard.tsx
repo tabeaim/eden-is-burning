@@ -16,7 +16,7 @@ import type { Character, Scene } from "@/lib/types";
 import { chatHref, newestMessage, sceneHref, sceneKind, scenePlace } from "@/lib/chats";
 import { Icon } from "./Icon";
 import { Bubble } from "./Bubble";
-import { ChapterTag } from "./Chapters";
+import { ChapterBadge, ChapterTag } from "./Chapters";
 
 // Szenen-Boxen – es gibt genau zwei Varianten (siehe DESIGN.md):
 //  1. SceneCard – ausführliche Karte: Szenen-Übersicht, Dashboard, Ortsprofil,
@@ -196,12 +196,6 @@ export function SceneCard({
           <AuTag scene={scene} />
         </>
       )}
-      {scene.story_id && (
-        <>
-          {" · "}
-          <ChapterTag scene={scene} />
-        </>
-      )}
     </div>
   );
 
@@ -222,7 +216,9 @@ export function SceneCard({
               {scene.title.toLowerCase()}
             </Link>
           </h3>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex min-w-0 shrink items-center gap-1.5">
+            {/* Chapter einer Oberszene (siehe components/Chapters.tsx) */}
+            {scene.story_id && <ChapterBadge scene={scene} />}
             {scene.draft && (
               <span
                 title="Nur für dich sichtbar, bis du den ersten Post veröffentlichst"

@@ -37,6 +37,24 @@ export function ChapterTag({ scene }: { scene: Scene }) {
   );
 }
 
+// Etikett neben dem Titel der Szenen-Karten (wie „pausiert"/„Entwurf"): Buch-Icon
+// und „Chapter 2"; der Titel der Oberszene steht im Tooltip und dahinter
+export function ChapterBadge({ scene }: { scene: Scene }) {
+  const { storyOf } = useStore();
+  const story = storyOf(scene);
+  if (!story) return null;
+  return (
+    <span
+      title={`Chapter ${scene.chapter_no ?? "?"} von „${story.title}“`}
+      className="inline-flex max-w-[16rem] items-center gap-1 rounded bg-white/[0.06] px-2 py-0.5 text-[0.8125rem] text-text-secondary"
+    >
+      <Icon name="book" size={13} className="shrink-0 text-accent" />
+      <span className="shrink-0 uppercase tracking-wider">Chapter {scene.chapter_no ?? "?"}</span>
+      <span className="truncate italic text-text-tertiary max-sm:hidden">· {story.title.toLowerCase()}</span>
+    </span>
+  );
+}
+
 // Szenensuche (Titel), z. B. um eine Szene als Chapter anzuhängen
 export function SceneSearchField({
   exclude,
