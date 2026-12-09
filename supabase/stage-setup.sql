@@ -1638,3 +1638,182 @@ drop policy if exists "locations update" on locations;
 create policy "locations update" on locations for update to authenticated
   using (public.can_edit_location(id, area, name, people, created_by))
   with check (public.is_approved());
+
+
+-- ############################################################
+-- ## schema-content-locks.sql
+-- ############################################################
+-- Inhalte verstecken: einzelne Posts oder ganze Szenen vor bestimmten
+-- Spieler*innen verbergen. Der Post bzw. die Szene bleibt sichtbar (Titel,
+-- Charakter, Datum), nur der Text nicht – die Ausgesperrten sehen stattdessen ein
+-- Overlay mit einer optionalen Grußbotschaft.
+--
+-- Der Schutz liegt in der Datenbank: gesperrte Posts (und Zitate daraus) liefert
+-- sie an die Ausgesperrten gar nicht aus – auch nicht über Suche oder Live-Updates.
+-- Damit die Reihenfolge, „am Zug" usw. trotzdem stimmen, gibt es die Ansicht
+-- `post_heads` mit den Eckdaten aller Posts ohne Text.
+--
+-- Sperren darf: bei einem Post, wer als dessen Charakter schreiben darf; bei einer
+-- Szene, wer mit einem eigenen Charakter mitspielt; Admins immer. Wer selbst
+-- ausgesperrt ist, kann die Sperre nicht ändern.
+--
+-- Setzt schema-auth.sql, schema-npcs.sql, schema-npc-owners.sql,
+-- schema-npc-tiers.sql und schema-trash.sql voraus.
+-- Im Supabase SQL-Editor ausführen (Run). Wiederholbar (idempotent).
+
+-- === 1) Tabelle ==============================================================
+create table if not exists content_locks (
+  id          text primary key,
+  scene_id    text not null references scenes(id) on delete cascade,
+  post_id     text references posts(id) on delete cascade, -- leer = ganze Szene
+  hidden_from text[] not null default '{}',                -- Spieler*innen-IDs
+  message     text,                                        -- Grußbotschaft
+  created_by  text references players(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create unique index if not exists content_locks_target
+  on content_locks (scene_id, coalesce(post_id, ''));
+create index if not exists content_locks_post on content_locks (post_id);
+
+-- === 2) Hilfsfunktionen ======================================================
+create or replace function public.current_player_id()
+returns text language sql security definer stable set search_path = public as $$
+  select id from players where auth_user_id = auth.uid() limit 1;
+$$;
+
+-- Darf ich als diesen Charakter schreiben? Wie playsAs in lib/characters.ts:
+-- Statist*innen nur, wer sie zeitweise bespielt (co_owner_ids); sonst die
+-- Besitzer*in oder Zugeordnete
+create or replace function public.can_write_as(p_character text)
+returns boolean language sql security definer stable set search_path = public as $$
+  select exists (
+    select 1 from characters c
+    where c.id = p_character
+      and c.deleted_at is null
+      and (
+        c.co_owner_ids ? public.current_player_id()
+        or (
+          (not c.is_npc or coalesce(c.npc_tier, '') <> 'extra')
+          and c.player_id = public.current_player_id()
+        )
+      )
+  );
+$$;
+
+-- Darf ich diese Sperre setzen/ändern? (siehe oben)
+create or replace function public.can_lock(p_scene text, p_post text)
+returns boolean language sql security definer stable set search_path = public as $$
+  select public.is_admin()
+    or case
+      when p_post is not null then exists (
+        select 1 from posts p where p.id = p_post and p.scene_id = p_scene
+          and public.can_write_as(p.character_id)
+      )
+      else exists (
+        select 1 from scenes s, unnest(s.participant_ids) as cid
+        where s.id = p_scene and public.can_write_as(cid)
+      )
+    end;
+$$;
+
+-- Ist dieser Post (bzw. die ganze Szene) vor mir versteckt?
+create or replace function public.hidden_for_me(p_scene text, p_post text)
+returns boolean language sql security definer stable set search_path = public as $$
+  select exists (
+    select 1 from content_locks l
+    where l.scene_id = p_scene
+      and (l.post_id is null or l.post_id = p_post)
+      and public.current_player_id() = any (l.hidden_from)
+  );
+$$;
+
+grant execute on function public.current_player_id() to authenticated;
+grant execute on function public.can_write_as(text) to authenticated;
+grant execute on function public.can_lock(text, text) to authenticated;
+grant execute on function public.hidden_for_me(text, text) to authenticated;
+
+-- === 3) Zugriffsregeln der Sperren ===========================================
+alter table content_locks enable row level security;
+
+drop policy if exists "content_locks read" on content_locks;
+create policy "content_locks read" on content_locks for select to authenticated
+  using (public.is_approved());
+
+drop policy if exists "content_locks insert" on content_locks;
+create policy "content_locks insert" on content_locks for insert to authenticated
+  with check (
+    public.is_approved()
+    and public.can_lock(scene_id, post_id)
+    and not (public.current_player_id() = any (hidden_from))
+  );
+
+drop policy if exists "content_locks update" on content_locks;
+create policy "content_locks update" on content_locks for update to authenticated
+  using (
+    public.is_approved()
+    and public.can_lock(scene_id, post_id)
+    and not (public.current_player_id() = any (hidden_from))
+  )
+  with check (
+    public.can_lock(scene_id, post_id)
+    and not (public.current_player_id() = any (hidden_from))
+  );
+
+drop policy if exists "content_locks delete" on content_locks;
+create policy "content_locks delete" on content_locks for delete to authenticated
+  using (
+    public.is_approved()
+    and public.can_lock(scene_id, post_id)
+    and not (public.current_player_id() = any (hidden_from))
+  );
+
+grant select, insert, update, delete on content_locks to authenticated;
+grant all on content_locks to service_role;
+
+-- === 4) Posts und Zitate: Gesperrtes nicht ausliefern ========================
+-- Bisher galt "write approved" für alles – auch fürs Lesen. Deshalb Lesen und
+-- Schreiben getrennt.
+do $$
+declare t text;
+begin
+  foreach t in array array['posts', 'quotes']
+  loop
+    execute format('drop policy if exists "read approved" on %I;', t);
+    execute format('drop policy if exists "write approved" on %I;', t);
+    execute format('drop policy if exists "read unlocked" on %I;', t);
+    execute format('drop policy if exists "insert approved" on %I;', t);
+    execute format('drop policy if exists "update approved" on %I;', t);
+    execute format('drop policy if exists "delete approved" on %I;', t);
+    execute format('create policy "insert approved" on %I for insert to authenticated with check (public.is_approved());', t);
+    execute format('create policy "update approved" on %I for update to authenticated using (public.is_approved()) with check (public.is_approved());', t);
+    execute format('create policy "delete approved" on %I for delete to authenticated using (public.is_approved());', t);
+  end loop;
+end $$;
+
+create policy "read unlocked" on posts for select to authenticated
+  using (public.is_approved() and not public.hidden_for_me(scene_id, id));
+
+create policy "read unlocked" on quotes for select to authenticated
+  using (public.is_approved() and not public.hidden_for_me(scene_id, post_id));
+
+-- === 5) Eckdaten aller Posts (ohne Text) =====================================
+-- Läuft mit den Rechten der Besitzerin der Ansicht, also an der Sperre vorbei –
+-- liefert aber nie den Text.
+create or replace view post_heads as
+  select id, scene_id, character_id, post_number, created_at
+  from posts
+  where public.is_approved();
+
+revoke all on post_heads from anon;
+grant select on post_heads to authenticated;
+
+-- === 6) Live-Abgleich ========================================================
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'content_locks'
+  ) then
+    alter publication supabase_realtime add table public.content_locks;
+  end if;
+end $$;

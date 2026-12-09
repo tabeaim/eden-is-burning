@@ -27,6 +27,7 @@ import { scenePlace } from "@/lib/chats";
 import { tierOf } from "@/lib/characters";
 import { AuTag } from "@/components/SceneCard";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { LockDialog, LockedOverlay, LockNote } from "@/components/ContentLock";
 import { CharacterSelect } from "@/components/CharacterSelect";
 import type { Character, Post, PostDraft, Scene } from "@/lib/types";
 import { useCharacterIn } from "@/lib/use-versions";
@@ -110,6 +111,8 @@ export default function ScenePage({
   // Antwortfeld erscheint erst nach Klick auf „Antworten"
   const [replyOpen, setReplyOpen] = useState(false);
   const [closing, setClosing] = useState(false);
+  // Dialog „Szene verstecken"
+  const [lockingScene, setLockingScene] = useState(false);
   // Entwurf, der gerade im Antwortfeld weitergeschrieben wird
   const [draftId, setDraftId] = useState<string | null>(null);
   // große Avatare neben den Posts und Signaturen wegklappen (nur am Desktop),
@@ -295,11 +298,16 @@ export default function ScenePage({
   // wer mit einem neuen Charakter schreibt, steigt damit in die Szene ein.
   // Über das Suchfeld erreichbar: alle Statist*innen (jede*r darf sie bespielen)
   const extras = store.npcs.filter((c) => tierOf(c) === "extra" && !myChars.includes(c));
-  const canReply = scene.status === "active" && !!currentPlayer && myChars.length + extras.length > 0;
+  // Inhalt verstecken: ist die ganze Szene vor mir versteckt, steht statt der Posts
+  // das Overlay da (und antworten geht nicht); sonst sehen alle anderen, vor wem
+  const sceneLockedForMe = store.lockedForMe(scene.id);
+  const sceneLock = store.lockOf(scene.id, null);
+  const canReply =
+    scene.status === "active" && !!currentPlayer && !sceneLockedForMe && myChars.length + extras.length > 0;
   const sceneId = scene.id;
   const participantIds = scene.participant_ids;
 
-  const pages = paginate(postsLoading ? [] : posts);
+  const pages = paginate(postsLoading || sceneLockedForMe ? [] : posts);
   const safePage = Math.min(page, pages.length - 1);
   const pagePosts = pages[safePage] ?? [];
 
@@ -347,10 +355,23 @@ export default function ScenePage({
         closing={closing}
         setClosing={setClosing}
         search={search}
+        onLock={() => setLockingScene(true)}
       />
 
       {/* Trennlinie zur Seite */}
       <div className="border-b border-border-subtle mb-4" />
+
+      {sceneLock && !sceneLockedForMe && (
+        <div className="mb-4">
+          <LockNote
+            lock={sceneLock}
+            onEdit={store.canLock(scene.id, null) ? () => setLockingScene(true) : undefined}
+          />
+        </div>
+      )}
+      {lockingScene && <LockDialog sceneId={scene.id} postId={null} onClose={() => setLockingScene(false)} />}
+
+      {sceneLockedForMe && <LockedOverlay lock={sceneLockedForMe} scene />}
 
 
       {/* Trefferleiste der Post-Text-Suche */}
@@ -382,7 +403,7 @@ export default function ScenePage({
         })}
       </div>
 
-      {postsLoading && <p className="py-10 text-center text-[0.875rem] text-text-tertiary">Posts werden geladen …</p>}
+      {postsLoading && !sceneLockedForMe && <p className="py-10 text-center text-[0.875rem] text-text-tertiary">Posts werden geladen …</p>}
 
       {/* Seitennavigation bei langen Szenen */}
       {pages.length > 1 && (
@@ -502,6 +523,7 @@ function SceneHeader({
   closing,
   setClosing,
   search,
+  onLock,
 }: {
   scene: Scene;
   activeCharId: string | null;
@@ -513,8 +535,10 @@ function SceneHeader({
   closing: boolean;
   setClosing: (v: boolean) => void;
   search: SceneSearch;
+  onLock: () => void;
 }) {
-  const { updateScene, locationsOf, isAdmin, isSubscribed, setSubscribed, currentPlayer, charactersOf } = useStore();
+  const { updateScene, locationsOf, isAdmin, isSubscribed, setSubscribed, currentPlayer, charactersOf, canLock, lockOf } =
+    useStore();
   const character = useCharacterIn(scene);
   // Glocke: Szenen ohne eigenen Main Character lassen sich abonnieren (dann
   // zählen sie im Menü mit und klingeln). Mit eigenem Charakter ohnehin.
@@ -636,6 +660,19 @@ function SceneHeader({
         </button>
       )}
       {bell}
+      {/* Inhalt der ganzen Szene vor bestimmten Spieler*innen verstecken */}
+      {canLock(scene.id, null) && (
+        <button
+          onClick={onLock}
+          title={lockOf(scene.id, null) ? "Versteckt – ändern, vor wem" : "Szene vor bestimmten Spieler*innen verstecken"}
+          aria-label="Szene verstecken"
+          className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-border-subtle bg-white/[0.04] hover:bg-white/[0.08] ${
+            lockOf(scene.id, null) ? "text-accent" : "text-text-tertiary hover:text-text-primary"
+          }`}
+        >
+          <Icon name="eye-off" size={15} />
+        </button>
+      )}
       <SceneSearchToggle search={search} />
     </div>
   );
@@ -836,7 +873,16 @@ function PostRow({
     myNpcs,
     updateScene,
     updateCharacter,
+    lockOf,
+    lockedForMe,
+    canLock,
   } = useStore();
+  // Inhalt verstecken: vor mir versteckt → Overlay statt Text; sonst ein Hinweis,
+  // vor wem (siehe components/ContentLock.tsx)
+  const myLock = post.hidden ? lockedForMe(post.scene_id, post.id) : undefined;
+  const postLock = lockOf(post.scene_id, post.id);
+  const mayLock = canLock(post.scene_id, post.id);
+  const [locking, setLocking] = useState(false);
   // Drehbuch-Format: der Post besteht aus Regie- und Dialogzeilen (siehe lib/script.ts)
   const script = useMemo(() => parseScript(post.content), [post.content]);
   const viewer = useScriptViewer(post.scene_id);
@@ -996,6 +1042,27 @@ function PostRow({
     [post.content, term],
   );
   const card = <SceneCharacterCard character={character} player={player} at={at} />;
+  if (post.hidden) {
+    return (
+      <div className="post-row relative">
+        <div className="mb-1 flex items-center justify-end">
+          <span className="text-[0.75rem] text-text-tertiary">gepostet {formatDateTime(post.created_at)}</span>
+        </div>
+        <div className="post-layout flex flex-col md:flex-row gap-3 md:gap-7 items-start">
+          {card}
+          {myLock ? (
+            <LockedOverlay lock={myLock} />
+          ) : (
+            // Sperre (noch) nicht geladen: neutral, ohne Grußbotschaft
+            <div className="post-box flex-1 min-w-0 py-10 text-center text-[0.875rem] text-text-tertiary">
+              <Icon name="lock" size={16} className="mx-auto mb-2" />
+              Dieser Post ist vor dir versteckt.
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
   const prose = editing ? (
     <div className="flex-1 min-w-0">
       {/* Drehbuch-Posts: die Sprecher*innen stehen an den Zeilen, daher keine Auswahl */}
@@ -1113,6 +1180,15 @@ function PostRow({
 
   return (
     <div className="post-row group/post relative">
+      {locking && <LockDialog sceneId={post.scene_id} postId={post.id} onClose={() => setLocking(false)} />}
+      {postLock && !editing && (
+        // links neben der (nur beim Hovern sichtbaren) Aktionsleiste, immer sichtbar
+        <LockNote
+          lock={postLock}
+          onEdit={mayLock ? () => setLocking(true) : undefined}
+          className={script ? "mb-1" : "absolute left-0 top-0 z-10 h-6"}
+        />
+      )}
       {confirmDelete && (
         <ConfirmDialog
           title="Post löschen?"
@@ -1155,6 +1231,16 @@ function PostRow({
           >
             <Icon name={copied ? "check" : "copy"} size={14} />
           </button>
+          {mayLock && (
+            <button
+              onClick={() => setLocking(true)}
+              title={postLock ? "Versteckt – ändern, vor wem" : "Post vor bestimmten Spieler*innen verstecken"}
+              aria-label="Post verstecken"
+              className={`rounded p-1 hover:bg-white/[0.06] hover:text-accent ${postLock ? "text-accent" : "text-text-tertiary"}`}
+            >
+              <Icon name="eye-off" size={14} />
+            </button>
+          )}
           {canModify && (
             <>
               <button
