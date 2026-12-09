@@ -199,7 +199,7 @@ export function LockedOverlay({
           <Icon name="lock" size={18} />
         </div>
         <div className="mt-3 text-[0.75rem] uppercase tracking-[0.2em] text-text-tertiary">
-          {scene ? "Diese Szene ist nicht für dich" : "Dieser Post ist nicht für dich"}
+          {scene ? "Diese Szene ist für dich nicht sichtbar" : "Dieser Post ist für dich nicht sichtbar"}
         </div>
         {lock.message ? (
           <figure className="mt-3 max-w-md">
