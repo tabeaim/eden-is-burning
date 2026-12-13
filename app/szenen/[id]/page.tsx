@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStore, whoseTurn, type NewPostLock } from "@/lib/store";
 import { areaName } from "@/lib/world";
-import { escapeHtml, formatDateTime, formatInplayDate, formatInplayDateShort, renderPost } from "@/lib/format";
+import { escapeHtml, formatDateTime, formatInplayDate, formatInplayDateShort, joinNamesAnd, renderPost } from "@/lib/format";
 import { countHits, highlightTerm } from "@/lib/highlight";
 import { postHtml, signatureHtml } from "@/lib/html";
 import { copyRich, useProseEditor } from "@/lib/editor";
@@ -202,8 +202,17 @@ export default function ScenePage({
   const buildExport = (): ExportDoc => {
     const s = scene!;
     const names = s.participant_ids.map((cid) => characterHere(cid)?.name).filter(Boolean) as string[];
+    // Dateiname: „Elliot & Mira – Szenenname – 3. März 2026 – Café Marlowe"
+    const firstNames = s.participant_ids
+      .map((cid) => characterHere(cid)?.name.split(" ")[0])
+      .filter(Boolean) as string[];
+    const fileTitle = [joinNamesAnd(firstNames), s.title, formatInplayDate(s.inplay_date), scenePlace(s)]
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join(" – ");
     return {
       title: s.title,
+      fileTitle,
       meta: [
         ...(story ? [`${story.title} · Chapter ${s.chapter_no}`] : []),
         ...(factsLine ? [factsLine] : []),

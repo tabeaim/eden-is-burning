@@ -21,6 +21,9 @@ export interface ExportPost {
 
 export interface ExportDoc {
   title: string;
+  // Name der Datei (und Titel in den Dokument-Eigenschaften):
+  // „Charakter & Charakter – Szene – Datum – Ort"
+  fileTitle: string;
   meta: string[]; // Ort · Datum, Mitspielende …
   summary?: string | null;
   posts: ExportPost[];
@@ -360,7 +363,7 @@ export function toDocx(d: ExportDoc, font = "Times New Roman", sizePt = 12): Uin
       name: "docProps/core.xml",
       data:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
-        `<dc:title>${xml(d.title)}</dc:title><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created>` +
+        `<dc:title>${xml(d.fileTitle)}</dc:title><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created>` +
         "</cp:coreProperties>",
     },
     { name: "word/document.xml", data: document },
@@ -588,7 +591,7 @@ export function toPdf(d: ExportDoc): Uint8Array {
     for (let i = 0; i < s.length; i++) hex += s.charCodeAt(i).toString(16).padStart(4, "0").toUpperCase();
     return `<${hex}>`;
   };
-  objs[7] = `<< /Title ${utf16(d.title)} /Producer (Eden Is Burning) >>`;
+  objs[7] = `<< /Title ${utf16(d.fileTitle)} /Producer (Eden Is Burning) >>`;
   const fontRes = fonts.map(([k], i) => `/F${k} ${3 + i} 0 R`).join(" ");
   numbered.forEach((content, i) => {
     const id = pageIds[i];
@@ -623,7 +626,7 @@ const MIME: Record<ExportFormat, string> = {
 };
 
 export function fileName(title: string, ext: string): string {
-  const base = title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Szene";
+  const base = title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 150) || "Szene";
   return `${base}.${ext}`;
 }
 
@@ -640,7 +643,7 @@ export function downloadScene(d: ExportDoc, format: ExportFormat, opts: { font?:
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = fileName(d.title, format);
+  a.download = fileName(d.fileTitle, format);
   document.body.appendChild(a);
   a.click();
   a.remove();
