@@ -34,6 +34,8 @@ import type { Character, ContentLock, Post, PostDraft, Scene } from "@/lib/types
 import { useCharacterIn } from "@/lib/use-versions";
 import { characterIn } from "@/lib/versions";
 import { RichText } from "@/components/RichText";
+import { SceneDownload } from "@/components/SceneDownload";
+import { postBlocks, type ExportDoc } from "@/lib/sceneExport";
 
 function focusReplyEditor() {
   const el = document.getElementById("reply-box");
@@ -196,6 +198,28 @@ export default function ScenePage({
         })),
       }
     : undefined;
+  // Szene herunterladen (PDF, Word, Markdown, Text): erst beim Klick zusammengestellt
+  const buildExport = (): ExportDoc => {
+    const s = scene!;
+    const names = s.participant_ids.map((cid) => characterHere(cid)?.name).filter(Boolean) as string[];
+    return {
+      title: s.title,
+      meta: [
+        ...(story ? [`${story.title} · Chapter ${s.chapter_no}`] : []),
+        ...(factsLine ? [factsLine] : []),
+        ...(names.length ? [`Mit ${names.join(", ")}`] : []),
+        ...(s.au ? [`AU${s.au_name ? `: ${s.au_name}` : ""}`] : []),
+      ],
+      summary: s.summary,
+      posts: posts.map((p) => ({
+        author: characterHere(p.character_id)?.name ?? "Unbekannt",
+        blocks: postBlocks(p.content, {
+          hidden: p.hidden,
+          speaker: (who, name) => (who && characterHere(who)?.name) || name?.trim() || "Jemand",
+        }),
+      })),
+    };
+  };
   useSetPageMeta(
     scene?.title.toLowerCase() ?? "Szene",
     factsLine,
@@ -410,6 +434,9 @@ export default function ScenePage({
         setClosing={setClosing}
         search={search}
         onLock={() => setLockingScene(true)}
+        download={
+          !sceneLockedForMe && posts.length > 0 ? { build: buildExport, ready: !postsLoading } : undefined
+        }
       />
 
       {/* Trennlinie zur Seite */}
@@ -591,6 +618,7 @@ function SceneHeader({
   setClosing,
   search,
   onLock,
+  download,
 }: {
   scene: Scene;
   activeCharId: string | null;
@@ -603,6 +631,7 @@ function SceneHeader({
   setClosing: (v: boolean) => void;
   search: SceneSearch;
   onLock: () => void;
+  download?: { build: () => ExportDoc; ready: boolean };
 }) {
   const {
     updateScene,
@@ -755,6 +784,7 @@ function SceneHeader({
           <Icon name="eye-off" size={15} />
         </button>
       )}
+      {download && <SceneDownload build={download.build} ready={download.ready} />}
       <SceneSearchToggle search={search} />
     </div>
   );
