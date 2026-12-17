@@ -1983,6 +1983,12 @@ begin
   update content_locks set scene_id = p_to
    where scene_id = p_from and post_id in (select id from posts where scene_id = p_to);
 
+  -- Gelesen-Stand übernehmen: wer die Szene gelesen hatte, sieht das neue
+  -- Chapter nicht als neu (die Posts sind ja dieselben)
+  insert into read_marks (player_id, item_id, seen_at)
+  select r.player_id, p_to, r.seen_at from read_marks r where r.item_id = p_from
+  on conflict (player_id, item_id) do update set seen_at = greatest(read_marks.seen_at, excluded.seen_at);
+
   return moved;
 end;
 $$;

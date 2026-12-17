@@ -2255,10 +2255,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!currentPlayer) return false;
       const last = newestForeign.get(sceneId);
       if (!last) return false;
-      const ref = reads[sceneId] ? new Date(reads[sceneId]).getTime() : 0;
+      let mark = reads[sceneId];
+      // Noch nie geöffnet: Gilt das Chapter davor als gelesen, sind die Posts
+      // von dort nicht neu (beim Teilen einer Szene wandern sie ins neue Chapter)
+      if (!mark) {
+        const sc = state.scenes.find((x) => x.id === sceneId);
+        if (sc?.story_id && sc.chapter_no) {
+          const prev = state.scenes.find(
+            (x) => x.story_id === sc.story_id && x.chapter_no === sc.chapter_no! - 1,
+          );
+          if (prev) mark = reads[prev.id];
+        }
+      }
+      const ref = mark ? new Date(mark).getTime() : 0;
       return last > ref;
     },
-    [newestForeign, reads, currentPlayer?.id],
+    [newestForeign, reads, state.scenes, currentPlayer?.id],
   );
 
   // --- Messenger -------------------------------------------------------------

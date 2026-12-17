@@ -10,7 +10,9 @@
 -- Dürfen: Admins und wer als einer der Charaktere der Szene schreiben darf
 -- (can_write_as). Der erste Post bleibt immer in der alten Szene.
 --
--- Setzt schema-scene-chapters.sql und schema-content-locks.sql voraus.
+-- Der Gelesen-Stand der alten Szene gilt auch fürs neue Chapter.
+--
+-- Setzt schema-scene-chapters.sql, schema-content-locks.sql und schema-reads.sql voraus.
 -- Im Supabase SQL-Editor ausführen (Run). Wiederholbar (idempotent).
 
 create or replace function public.move_posts_to_chapter(p_from text, p_post text, p_to text)
@@ -70,6 +72,12 @@ begin
   -- Sperren einzelner Posts wandern mit ihrem Post
   update content_locks set scene_id = p_to
    where scene_id = p_from and post_id in (select id from posts where scene_id = p_to);
+
+  -- Gelesen-Stand übernehmen: wer die Szene gelesen hatte, sieht das neue
+  -- Chapter nicht als neu (die Posts sind ja dieselben)
+  insert into read_marks (player_id, item_id, seen_at)
+  select r.player_id, p_to, r.seen_at from read_marks r where r.item_id = p_from
+  on conflict (player_id, item_id) do update set seen_at = greatest(read_marks.seen_at, excluded.seen_at);
 
   return moved;
 end;
