@@ -83,7 +83,7 @@ zeigen stattdessen die Gegend (`scenePlace` in `lib/chats.ts`; „Eden" für den
 neutralen Bereich „Eden (ohne Bezirk)"). Fehlt eine Angabe (Ort, Tageszeit),
 entfällt sie samt Trenner. Sortiert wird In-Game immer mit `compareInplay`
 (`lib/format.ts`): Datum, dann Tageszeit, Einträge ohne Uhrzeit am Tagesanfang.
-Genau zwei Varianten:
+Genau drei Varianten:
 
 Zeitangaben zu Posts immer als Datum + Uhrzeit, nie relativ („vor 18 Stunden").
 
@@ -96,11 +96,20 @@ Zeitangaben zu Posts immer als Datum + Uhrzeit, nie relativ („vor 18 Stunden")
    Rechts neben beiden Zeilen
    der letzte Post („Letzter Post" + Datum und Uhrzeit numerisch). Die zweite Zeile
    bricht nie um – was nicht passt, wird mit … gekürzt. Szenen-Übersicht, Dashboard,
-   Ortsprofil, Charakterprofil.
+   Ortsprofil.
    Die ganze Box führt zur Szene; „Letzter Post" springt zum neuesten Post.
 2. **`SceneRow`** – kompakte Zeile für schmale Spalten, überall identisch
    (Dashboard „letzte 24h", Gegend-Panel der Karte): Ort · Datum numerisch, rechts
    letzter Poster + Zeitpunkt.
+3. **`SceneTableRow`** – Tabellenzeile für die Szenenliste der Profile (Charakter
+   und Spieler*in, `SceneFilterList`). Spalten (Kopf und Zeilen teilen sich
+   `SCENE_TABLE_COLS`): Streichholz · Szene (Titel, Tags; darunter Chapter und AU)
+   · Beteiligte (Avatare + Vornamen, wer dran ist in Akzentfarbe) · Ort · In-Game
+   (Datum numerisch) · Letzter Post (wer + Datum und Uhrzeit, springt dorthin).
+   Unter `md` nur Streichholz, Szene mit Ort · Datum darunter und letzter Post.
+   Über der Tabelle wählt man die Sortierung („Chronologisch" = In-Game,
+   „Zuletzt aktiv" = neuester Post, jeweils Neuestes zuerst; die Sortierspalte
+   trägt im Kopf einen Pfeil), den Status und ggf. die Art.
 
 ## Neue Szene: Pflichtfelder & Entwurf
 

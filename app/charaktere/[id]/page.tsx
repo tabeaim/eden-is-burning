@@ -593,7 +593,7 @@ function InplayTab({ inScenes }: { inScenes: Scene[] }) {
       {inScenes.length === 0 ? (
         <p className="text-[0.875rem] text-text-tertiary">Noch in keiner Szene.</p>
       ) : (
-        <SceneFilterList scenes={inScenes} className={CARDS} />
+        <SceneFilterList scenes={inScenes} />
       )}
     </section>
   );

@@ -235,7 +235,7 @@ export default function PlayerPage({ params }: { params: Promise<{ username: str
       {tab === "scenes" && (
         <section>
           <SectionHeading>scenes.</SectionHeading>
-          <SceneFilterList scenes={myScenes} className="grid grid-cols-1 gap-3 sm:grid-cols-2" />
+          <SceneFilterList scenes={myScenes} />
         </section>
       )}
         </>

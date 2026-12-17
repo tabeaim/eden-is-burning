@@ -18,11 +18,11 @@ import { Icon } from "./Icon";
 import { Bubble } from "./Bubble";
 import { ChapterBadge, ChapterTag } from "./Chapters";
 
-// Szenen-Boxen – es gibt genau zwei Varianten (siehe DESIGN.md):
-//  1. SceneCard – ausführliche Karte: Szenen-Übersicht, Dashboard, Ortsprofil,
-//     Charakterprofil
+// Szenen-Boxen – es gibt genau drei Varianten (siehe DESIGN.md):
+//  1. SceneCard – ausführliche Karte: Szenen-Übersicht, Dashboard, Ortsprofil
 //  2. SceneRow  – kompakte Zeile für schmale Spalten (Dashboard „letzte 24h", Karte)
-// Beide tragen links das Streichholz als Status (statt „aktiv"/„geschlossen"-Tags).
+//  3. SceneTableRow – Tabellenzeile (Szenenliste der Profile)
+// Alle tragen links das Streichholz als Status (statt „aktiv"/„geschlossen"-Tags).
 
 // Status als Streichholz: brennt orange, solange der neueste Post ungelesen ist;
 // sonst grau und ohne Flamme; bei geschlossenen Szenen abgebrannt mit Rauch.
@@ -119,11 +119,12 @@ export function useLastEntry(scene: Scene) {
 // Ort in der Faktenzeile: bleibt reiner Text, führt aber aufs Ortsprofil. Orte
 // ohne eigenen Eintrag (Altbestand, Import) bekommen ihn beim Anklicken. Ohne Ortsnamen steht
 // die Gegend da; fehlt auch die, entfällt die Angabe samt Trennpunkt.
-function SceneLocation({ scene }: { scene: Scene }) {
+function SceneLocation({ scene, sep = true }: { scene: Scene; sep?: boolean }) {
   const { locationsOf } = useStore();
   const openPlace = useOpenPlace();
   const place = scenePlace(scene);
   if (!place) return null;
+  const dot = sep ? " · " : null;
   const loc = scene.location_name
     ? locationsOf(scene.location_area).find((l) => l.name === scene.location_name)
     : undefined;
@@ -138,14 +139,14 @@ function SceneLocation({ scene }: { scene: Scene }) {
         >
           {place}
         </button>
-        {" · "}
+        {dot}
       </>
     );
   if (!loc)
     return (
       <>
         {place}
-        {" · "}
+        {dot}
       </>
     );
   return (
@@ -157,7 +158,7 @@ function SceneLocation({ scene }: { scene: Scene }) {
       >
       {scene.location_name}
       </Link>
-      {" · "}
+      {dot}
     </>
   );
 }
@@ -376,6 +377,125 @@ export function SceneRow({ scene }: { scene: Scene }) {
           </div>
         </Link>
       )}
+    </div>
+  );
+}
+
+// Tabellenzeile (Szenenliste in Charakter- und Spieler*innen-Profil): eine Szene pro
+// Zeile, die Spalten stehen in SCENE_TABLE_COLS und gelten auch für den Tabellenkopf
+// in SceneFilterList. Unter md bleiben Streichholz, Titel (darunter Ort · Datum) und
+// der letzte Post.
+export const SCENE_TABLE_COLS =
+  "grid grid-cols-[1.75rem_minmax(0,1fr)_auto] md:grid-cols-[1.75rem_minmax(0,2.2fr)_minmax(0,1.6fr)_minmax(0,1.1fr)_5.5rem_8.5rem] items-center gap-x-4";
+
+export function SceneTableRow({ scene }: { scene: Scene }) {
+  const character = useCharacterIn(scene);
+  const participants = scene.participant_ids
+    .map((id) => character(id))
+    .filter(Boolean) as Character[];
+  const { posts, last, lastHref, none } = useLastEntry(scene);
+  const lastChar = last ? character(last.character_id) : undefined;
+  const turnId = scene.status === "active" ? whoseTurn(scene, posts) : null;
+  const { onContextMenu, menu } = useSceneMenu(scene);
+  const date = formatInplayDateShort(scene.inplay_date);
+
+  return (
+    <div
+      role="row"
+      onContextMenu={onContextMenu}
+      className={`relative border-b border-border-subtle px-3 py-2.5 transition-colors last:border-b-0 hover:bg-white/[0.03] ${SCENE_TABLE_COLS}`}
+    >
+      {menu}
+      <span role="cell" className="flex justify-center">
+        <SceneMatch scene={scene} size={24} />
+      </span>
+
+      {/* Titel, darunter Chapter, AU und Tags; mobil zusätzlich Ort · Datum */}
+      <div role="cell" className="min-w-0">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 truncate font-serif text-[0.9375rem] leading-tight text-text-primary" title={scene.title}>
+            <Link href={sceneHref(scene)} className={STRETCHED}>
+              {scene.title.toLowerCase()}
+            </Link>
+          </span>
+          {scene.draft && (
+            <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-px text-[0.6875rem] uppercase tracking-wider text-text-secondary">
+              Entwurf
+            </span>
+          )}
+          {scene.paused && (
+            <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-px text-[0.6875rem] uppercase tracking-wider text-text-tertiary">
+              pausiert
+            </span>
+          )}
+          {scene.trigger_warning && (
+            <span className="shrink-0 text-[0.6875rem] uppercase tracking-wider text-red-300/80">TW</span>
+          )}
+        </div>
+        {(scene.story_id || scene.au) && (
+          <div className="mt-0.5 truncate text-[0.8125rem] text-text-tertiary">
+            {scene.story_id && <ChapterTag scene={scene} />}
+            {scene.story_id && scene.au && " · "}
+            {scene.au && <AuTag scene={scene} />}
+          </div>
+        )}
+        <div className="mt-0.5 truncate text-[0.8125rem] text-text-tertiary md:hidden">
+          <SceneLocation scene={scene} />
+          {date}
+        </div>
+      </div>
+
+      {/* Beteiligte: Avatare + Vornamen, wer dran ist in der Akzentfarbe */}
+      <div role="cell" className="hidden min-w-0 items-center gap-2 text-[0.8125rem] text-text-secondary md:flex">
+        <span className="flex shrink-0 -space-x-1.5">
+          {participants.map((c) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={c.id}
+              src={characterImage(c)}
+              alt=""
+              className={`h-5 w-5 rounded-full object-cover ring-2 ${c.id === turnId ? "ring-accent" : "ring-bg-surface"}`}
+            />
+          ))}
+        </span>
+        <span className="min-w-0 truncate" title={joinNamesAnd(participants.map((c) => c.name))}>
+          {participants.map((c, n) => (
+            <span key={c.id} className={c.id === turnId ? "text-accent" : undefined}>
+              {n > 0 && (n === participants.length - 1 ? " & " : ", ")}
+              {c.name.split(" ")[0]}
+            </span>
+          ))}
+        </span>
+      </div>
+
+      <div role="cell" className="hidden min-w-0 truncate text-[0.8125rem] text-text-tertiary md:block">
+        <SceneLocation scene={scene} sep={false} />
+      </div>
+      <div role="cell" className="hidden text-[0.8125rem] tabular-nums text-text-tertiary md:block">
+        {date}
+      </div>
+
+      {/* Letzter Beitrag: wer und wann – Klick springt dorthin */}
+      <div role="cell" className="text-right text-[0.8125rem] leading-snug md:text-left">
+        {last ? (
+          <Link
+            href={lastHref}
+            title="Zum neuesten Beitrag springen"
+            className="group/last relative z-10 block"
+          >
+            {lastChar && (
+              <div className="truncate text-text-secondary group-hover/last:text-accent group-hover/last:underline">
+                {lastChar.name.split(" ")[0]}
+              </div>
+            )}
+            <div className="tabular-nums text-text-tertiary group-hover/last:text-accent group-hover/last:underline">
+              {formatDateTimeShort(last.created_at)}
+            </div>
+          </Link>
+        ) : (
+          <span className="text-text-tertiary">{none}</span>
+        )}
+      </div>
     </div>
   );
 }
