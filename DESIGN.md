@@ -115,8 +115,8 @@ Zeitangaben zu Posts immer als Datum + Uhrzeit, nie relativ („vor 18 Stunden")
    Standard: In-Game, Neuestes zuerst. Die Kanten zwischen den Spalten lassen sich
    im Kopf verschieben (Doppelklick: zurücksetzen), gespeichert pro Gerät. Über der
    Tabelle nur die Filter Status und ggf. Art. Die Vornamen der Beteiligten führen
-   aufs Charakterprofil. Ab 21 Szenen Seitenzahlen unter der Tabelle (20 pro Seite,
-   „1–20 von 57", ‹ 1 2 3 ›); Filter oder Sortierung ändern springt auf Seite 1.
+   aufs Charakterprofil. Ab 11 Szenen Seitenzahlen unter der Tabelle (10 pro Seite,
+   „1–10 von 57", ‹ 1 2 3 ›); Filter oder Sortierung ändern springt auf Seite 1.
 
 ## Neue Szene: Pflichtfelder & Entwurf
 

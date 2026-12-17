@@ -32,7 +32,7 @@ const DEFAULT_WIDTHS = [300, 220, 150, 90, 140];
 const MIN_WIDTH = 64;
 const WIDTHS_KEY = "eden.sceneTable.widths";
 // Ab so vielen Szenen wird die Tabelle in Seiten geteilt
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 
 function savedWidths(): number[] {
   if (typeof window === "undefined") return DEFAULT_WIDTHS;
