@@ -107,9 +107,11 @@ Zeitangaben zu Posts immer als Datum + Uhrzeit, nie relativ („vor 18 Stunden")
    · Beteiligte (Avatare + Vornamen, wer dran ist in Akzentfarbe) · Ort · In-Game
    (Datum numerisch) · Letzter Post (wer + Datum und Uhrzeit, springt dorthin).
    Unter `md` nur Streichholz, Szene mit Ort · Datum darunter und letzter Post.
-   Über der Tabelle wählt man die Sortierung („Chronologisch" = In-Game,
-   „Zuletzt aktiv" = neuester Post, jeweils Neuestes zuerst; die Sortierspalte
-   trägt im Kopf einen Pfeil), den Status und ggf. die Art.
+   Sortiert wird per Klick auf den Spaltenkopf, nochmal klicken dreht die Richtung
+   (Pfeil ↓/↑, Sortierspalte orange); Daten zuerst Neuestes, Texte zuerst A–Z;
+   Standard: In-Game, Neuestes zuerst. Die Kanten zwischen den Spalten lassen sich
+   im Kopf verschieben (Doppelklick: zurücksetzen), gespeichert pro Gerät. Über der
+   Tabelle nur die Filter Status und ggf. Art.
 
 ## Neue Szene: Pflichtfelder & Entwurf
 

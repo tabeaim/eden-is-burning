@@ -385,8 +385,10 @@ export function SceneRow({ scene }: { scene: Scene }) {
 // Zeile, die Spalten stehen in SCENE_TABLE_COLS und gelten auch für den Tabellenkopf
 // in SceneFilterList. Unter md bleiben Streichholz, Titel (darunter Ort · Datum) und
 // der letzte Post.
+// Ab md kommen die Spaltenbreiten aus der CSS-Variable --scene-cols, die
+// SceneFilterList setzt (Breiten sind dort verschiebbar).
 export const SCENE_TABLE_COLS =
-  "grid grid-cols-[1.75rem_minmax(0,1fr)_auto] md:grid-cols-[1.75rem_minmax(0,2.2fr)_minmax(0,1.6fr)_minmax(0,1.1fr)_5.5rem_8.5rem] items-center gap-x-4";
+  "grid grid-cols-[1.75rem_minmax(0,1fr)_auto] md:grid-cols-(--scene-cols) items-center gap-x-4";
 
 export function SceneTableRow({ scene }: { scene: Scene }) {
   const character = useCharacterIn(scene);

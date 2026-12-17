@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { Scene } from "@/lib/types";
-import { SCENE_KINDS, newestMessage, sceneKind, type SceneKind } from "@/lib/chats";
+import { SCENE_KINDS, newestMessage, sceneKind, scenePlace, type SceneKind } from "@/lib/chats";
 import { SCENE_TABLE_COLS, SceneTableRow } from "./SceneCard";
 import { compareInplay } from "@/lib/format";
 import { useStore } from "@/lib/store";
@@ -13,12 +13,34 @@ const STATUS: [Status, string][] = [
   ["active", "Aktiv"],
   ["closed", "Abgeschlossen"],
 ];
-type Sort = "inplay" | "activity";
-const SORTS: [Sort, string][] = [
-  ["inplay", "Chronologisch"],
-  ["activity", "Zuletzt aktiv"],
-];
 const KIND_PLURAL: Record<SceneKind, string> = { scene: "Szenen", call: "Anrufe", sms: "SMS" };
+
+// Spalten der Tabelle (ohne die feste Status-Spalte vorn). `desc`: erste
+// Sortierrichtung beim Anklicken – Daten neueste zuerst, Texte A–Z. `mobile`:
+// Spalte bleibt auch unter md sichtbar.
+type Col = "title" | "cast" | "place" | "inplay" | "activity";
+const COLS: { key: Col; label: string; desc: boolean; mobile?: boolean }[] = [
+  { key: "title", label: "Szene", desc: false, mobile: true },
+  { key: "cast", label: "Beteiligte", desc: false },
+  { key: "place", label: "Ort", desc: false },
+  { key: "inplay", label: "In-Game", desc: true },
+  { key: "activity", label: "Letzter Post", desc: true, mobile: true },
+];
+// Standardbreiten in px; gespeichert wird pro Gerät, als Anteile (fr), damit die
+// Tabelle immer die ganze Breite füllt
+const DEFAULT_WIDTHS = [300, 220, 150, 90, 140];
+const MIN_WIDTH = 64;
+const WIDTHS_KEY = "eden.sceneTable.widths";
+
+function savedWidths(): number[] {
+  if (typeof window === "undefined") return DEFAULT_WIDTHS;
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(WIDTHS_KEY) ?? "null");
+    if (Array.isArray(saved) && saved.length === DEFAULT_WIDTHS.length && saved.every((n) => typeof n === "number" && n > 0))
+      return saved;
+  } catch {}
+  return DEFAULT_WIDTHS;
+}
 
 const pill = (active: boolean) =>
   `rounded-full px-3.5 py-1.5 text-[0.8125rem] transition-colors ${
@@ -27,17 +49,53 @@ const pill = (active: boolean) =>
       : "bg-white/[0.04] text-text-secondary hover:text-text-primary"
   }`;
 
-// Szenenliste der Profile (Charakter, Spieler*in) als Tabelle mit einfachen Filtern
-// darüber – Art (Szenen · Anrufe · SMS, mehrere wählbar; nichts gewählt = alle;
-// erscheint nur, wenn es mehr als eine gibt), Status (Alle · Aktiv · Abgeschlossen)
-// und Sortierung: „Chronologisch" nach In-Game-Datum, „Zuletzt aktiv" nach dem
-// neuesten Post bzw. der neuesten Nachricht – jeweils das Neueste zuerst.
+// Szenenliste der Profile (Charakter, Spieler*in) als Tabelle. Darüber einfache
+// Filter – Status (Alle · Aktiv · Abgeschlossen) und Art (Szenen · Anrufe · SMS,
+// mehrere wählbar, nur wenn es mehr als eine gibt). Sortiert wird per Klick auf
+// den Spaltenkopf (nochmal klicken dreht die Richtung um), Standard: In-Game,
+// das Neueste zuerst. Die Spaltenbreiten lassen sich an den Kanten im Kopf
+// verschieben (Doppelklick setzt zurück) und bleiben pro Gerät gespeichert.
 export function SceneFilterList({ scenes }: { scenes: Scene[] }) {
-  const { postsOf, chatMessages } = useStore();
+  const { postsOf, chatMessages, character } = useStore();
   const [kinds, setKinds] = useState<SceneKind[]>([]);
   const [status, setStatus] = useState<Status>("all");
-  const [sort, setSort] = useState<Sort>("inplay");
+  const [sort, setSort] = useState<{ col: Col; desc: boolean }>({ col: "inplay", desc: true });
+  const [widths, setWidths] = useState<number[]>(savedWidths);
+  const headRefs = useRef<(HTMLElement | null)[]>([]);
   const present = SCENE_KINDS.filter((k) => scenes.some((s) => sceneKind(s) === k.value));
+
+  // Kante zwischen Spalte i und i+1 ziehen: die beiden tauschen Breite, der Rest
+  // bleibt stehen. Gerechnet wird in gemessenen px.
+  const startResize = (i: number) => (e: ReactPointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const px = headRefs.current.map((el, n) => el?.getBoundingClientRect().width ?? widths[n]);
+    const x0 = e.clientX;
+    let next = px;
+    const move = (ev: PointerEvent) => {
+      const total = px[i] + px[i + 1];
+      const a = Math.min(Math.max(px[i] + ev.clientX - x0, MIN_WIDTH), total - MIN_WIDTH);
+      next = px.map((w, n) => (n === i ? a : n === i + 1 ? total - a : w));
+      setWidths(next);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.style.cursor = "";
+      try {
+        localStorage.setItem(WIDTHS_KEY, JSON.stringify(next.map((w) => Math.round(w))));
+      } catch {}
+    };
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const resetWidths = () => {
+    setWidths(DEFAULT_WIDTHS);
+    try {
+      localStorage.removeItem(WIDTHS_KEY);
+    } catch {}
+  };
 
   // Zeitpunkt der letzten Aktivität: neuester Post / neueste Nachricht, sonst die
   // Erstellung der Szene
@@ -47,35 +105,33 @@ export function SceneFilterList({ scenes }: { scenes: Scene[] }) {
     const posts = postsOf(s.id);
     return posts.length ? posts[posts.length - 1].created_at : s.created_at;
   };
+  const castOf = (s: Scene) =>
+    s.participant_ids.map((id) => character(id)?.name.split(" ")[0] ?? "").join(" ");
+  const byText = (f: (s: Scene) => string) => (a: Scene, b: Scene) =>
+    f(a).localeCompare(f(b), "de", { sensitivity: "base" });
+  const compare: Record<Col, (a: Scene, b: Scene) => number> = {
+    title: byText((s) => s.title),
+    cast: byText(castOf),
+    place: byText(scenePlace),
+    inplay: compareInplay,
+    activity: (a, b) => (active.get(a.id) ?? "").localeCompare(active.get(b.id) ?? ""),
+  };
+
   const filtered = scenes.filter(
     (s) => (kinds.length === 0 || kinds.includes(sceneKind(s))) && (status === "all" || s.status === status),
   );
-  const shown =
-    sort === "inplay"
-      ? [...filtered].sort((a, b) => compareInplay(b, a))
-      : filtered
-          .map((s) => ({ s, t: lastActive(s) }))
-          .sort((a, b) => b.t.localeCompare(a.t))
-          .map((x) => x.s);
+  const active = new Map(sort.col === "activity" ? filtered.map((s) => [s.id, lastActive(s)]) : []);
+  const shown = [...filtered].sort((a, b) => {
+    const r = compare[sort.col](a, b);
+    // bei Gleichstand In-Game, das Neueste zuerst
+    return (sort.desc ? -r : r) || compareInplay(b, a);
+  });
 
-  // Spaltenkopf; die Spalte, nach der gerade sortiert wird, trägt einen Pfeil
-  const head = (label: string, by?: Sort, cls = "") => (
-    <span role="columnheader" className={`${cls} ${by && sort === by ? "text-accent" : ""}`}>
-      {label}
-      {by && sort === by && " ↓"}
-    </span>
-  );
+  const cols = `1.75rem ${widths.map((w) => `minmax(0,${w}fr)`).join(" ")}`;
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex flex-wrap gap-1.5">
-          {SORTS.map(([key, label]) => (
-            <button key={key} aria-pressed={sort === key} onClick={() => setSort(key)} className={pill(sort === key)}>
-              {label}
-            </button>
-          ))}
-        </div>
         <div className="flex flex-wrap gap-1.5">
           {STATUS.map(([key, label]) => (
             <button key={key} aria-pressed={status === key} onClick={() => setStatus(key)} className={pill(status === key)}>
@@ -103,17 +159,59 @@ export function SceneFilterList({ scenes }: { scenes: Scene[] }) {
       {shown.length === 0 ? (
         <p className="text-[0.875rem] text-text-tertiary">Keine Szenen für diese Filter.</p>
       ) : (
-        <div role="table" className="overflow-hidden rounded-xl border border-border-subtle bg-bg-surface">
+        <div
+          role="table"
+          style={{ ["--scene-cols" as string]: cols }}
+          className="overflow-hidden rounded-xl border border-border-subtle bg-bg-surface"
+        >
           <div
             role="row"
-            className={`border-b border-border-subtle px-3 py-2 text-[0.6875rem] uppercase tracking-wider text-text-tertiary ${SCENE_TABLE_COLS}`}
+            className={`border-b border-border-subtle px-3 py-1.5 text-[0.6875rem] uppercase tracking-wider text-text-tertiary ${SCENE_TABLE_COLS}`}
           >
             <span role="columnheader" aria-label="Status" />
-            {head("Szene")}
-            {head("Beteiligte", undefined, "hidden md:block")}
-            {head("Ort", undefined, "hidden md:block")}
-            {head("In-Game", "inplay", "hidden md:block")}
-            {head("Letzter Post", "activity", "text-right md:text-left")}
+            {COLS.map((c, i) => {
+              const active = sort.col === c.key;
+              return (
+                <span
+                  key={c.key}
+                  role="columnheader"
+                  aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}
+                  ref={(el) => {
+                    headRefs.current[i] = el;
+                  }}
+                  className={`relative min-w-0 ${c.mobile ? "" : "hidden md:block"} ${
+                    c.key === "activity" ? "text-right md:text-left" : ""
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSort((cur) => (cur.col === c.key ? { col: c.key, desc: !cur.desc } : { col: c.key, desc: c.desc }))
+                    }
+                    title={`Nach „${c.label}" sortieren`}
+                    className={`max-w-full truncate py-1 uppercase tracking-wider transition-colors hover:text-text-primary ${
+                      active ? "text-accent" : ""
+                    }`}
+                  >
+                    {c.label}
+                    <span className={`ml-1 inline-block w-2 ${active ? "" : "invisible"}`}>{sort.desc ? "↓" : "↑"}</span>
+                  </button>
+                  {/* Griff zum Verschieben der Kante zur nächsten Spalte (nur ab md) */}
+                  {i < COLS.length - 1 && (
+                    <span
+                      role="separator"
+                      aria-orientation="vertical"
+                      title="Spaltenbreite verschieben (Doppelklick: zurücksetzen)"
+                      onPointerDown={startResize(i)}
+                      onDoubleClick={resetWidths}
+                      className="group/resize absolute -right-4 top-0 z-10 hidden h-full w-4 cursor-col-resize touch-none justify-center md:flex"
+                    >
+                      <span className="h-full w-px bg-border-subtle transition-colors group-hover/resize:bg-accent" />
+                    </span>
+                  )}
+                </span>
+              );
+            })}
           </div>
           {shown.map((s) => (
             <SceneTableRow key={s.id} scene={s} />
