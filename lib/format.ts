@@ -81,13 +81,19 @@ type InplayItem = {
   inplay_time?: string | null;
   created_at?: string;
   chat_id?: string | null;
+  story_id?: string | null;
+  chapter_no?: number | null;
 };
 
-// Wie compareInplay, aber mit Blick auf die ganze Liste: Eine Szene ohne
-// Tageszeit steht hinter den SMS-Szenen (mit chat_id) desselben Tages – meist
-// schreiben die Charaktere sich, um sich dann zu treffen. Szenen mit Tageszeit
-// sortieren wie sonst nach ihrer Zeit.
-export function inplayComparator(items: readonly InplayItem[]) {
+// Wie compareInplay, aber mit Blick auf die ganze Liste:
+// - Eine Szene ohne Tageszeit steht hinter den SMS-Szenen (mit chat_id)
+//   desselben Tages – meist schreiben die Charaktere sich, um sich dann zu
+//   treffen. Szenen mit Tageszeit sortieren wie sonst nach ihrer Zeit.
+// - Chapters einer Oberszene bleiben in ihrer Reihenfolge: Jedes Chapter zählt
+//   mindestens so spät wie das Chapter davor.
+// Jeder Eintrag bekommt dafür einen festen Sortierschlüssel (so bleibt die
+// Reihenfolge widerspruchsfrei).
+export function inplayComparator<T extends InplayItem>(items: readonly T[]) {
   const lastSms = new Map<string, number>();
   for (const it of items) {
     if (!it.chat_id) continue;
@@ -100,10 +106,45 @@ export function inplayComparator(items: readonly InplayItem[]) {
     const sms = lastSms.get(it.inplay_date);
     return sms === undefined ? -1 : sms + 0.5;
   };
-  return (a: InplayItem, b: InplayItem): number =>
-    a.inplay_date.localeCompare(b.inplay_date) ||
-    rank(a) - rank(b) ||
-    (a.created_at ?? "").localeCompare(b.created_at ?? "");
+  type Key = { date: string; rank: number; anchor: string; no: number };
+  const keys = new Map<InplayItem, Key>();
+  for (const it of items)
+    keys.set(it, { date: it.inplay_date, rank: rank(it), anchor: it.created_at ?? "", no: 0 });
+  const stories = new Map<string, T[]>();
+  for (const it of items) {
+    if (!it.story_id) continue;
+    const list = stories.get(it.story_id) ?? [];
+    list.push(it);
+    stories.set(it.story_id, list);
+  }
+  for (const list of stories.values()) {
+    list.sort((a, b) => (a.chapter_no ?? 0) - (b.chapter_no ?? 0));
+    const anchor = list.map((x) => x.created_at ?? "").sort()[0];
+    let prev: Key | null = null;
+    for (const it of list) {
+      const k = keys.get(it)!;
+      if (prev && (k.date < prev.date || (k.date === prev.date && k.rank < prev.rank))) {
+        k.date = prev.date;
+        k.rank = prev.rank;
+      }
+      k.anchor = anchor;
+      k.no = it.chapter_no ?? 0;
+      prev = k;
+    }
+  }
+  const keyOf = (it: InplayItem): Key =>
+    keys.get(it) ?? { date: it.inplay_date, rank: rank(it), anchor: it.created_at ?? "", no: 0 };
+  return (a: InplayItem, b: InplayItem): number => {
+    const ka = keyOf(a);
+    const kb = keyOf(b);
+    return (
+      ka.date.localeCompare(kb.date) ||
+      ka.rank - kb.rank ||
+      ka.anchor.localeCompare(kb.anchor) ||
+      ka.no - kb.no ||
+      (a.created_at ?? "").localeCompare(b.created_at ?? "")
+    );
+  };
 }
 
 // Zeitpunkt numerisch, z.B. "22.11.2021, 14:30" (für kompakte Zeilen)
