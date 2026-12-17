@@ -134,6 +134,7 @@ export function AlertPing() {
     charactersOf,
     myNpcs,
     scenes,
+    posts: allPosts,
     postsOf,
     isSceneNew,
     isSubscribed,
@@ -155,8 +156,11 @@ export function AlertPing() {
     const counts =
       sceneMode === "all" || mine || (sceneMode === "subscribed" && isSubscribed(s.id));
     if (!counts || !isSceneNew(s.id)) continue;
-    const posts = postsOf(s.id);
-    keys.push(`scene:${s.id}:${posts[posts.length - 1]?.id ?? ""}`);
+    const last = postsOf(s.id).at(-1);
+    // am Post festgemacht, nicht an der Szene: wandert ein Post beim Teilen in ein
+    // neues Chapter, ist er kein neues Ereignis. Eine noch leere Szene (beim
+    // Teilen kommt sie kurz vor ihren Posts an) klingelt nicht.
+    if (last) keys.push(`post:${last.id}`);
   }
   for (const c of chats) {
     if (!isChatNew(c.id)) continue;
@@ -168,10 +172,15 @@ export function AlertPing() {
   const signature = sceneMode + "#" + keys.sort().join("|");
 
   const known = useRef<Set<string> | null>(null);
+  // alle Posts, die dieser Browser schon gesehen hat (egal in welcher Szene)
+  const seenPosts = useRef<Set<string>>(new Set());
   const since = useRef(0);
   const lastMode = useRef(sceneMode);
   useEffect(() => {
     const now = keys;
+    // Posts, die schon bekannt waren (z. B. beim Teilen einer Szene nur
+    // umgezogen), klingeln nicht
+    const wasSeen = (id: string) => seenPosts.current.has(id);
     // Beim Start (und solange die Daten noch eintrudeln) nur merken, nicht klingeln
     if (!known.current) {
       known.current = new Set(now);
@@ -184,11 +193,19 @@ export function AlertPing() {
       for (const k of now) known.current.add(k);
       return;
     }
-    const fresh = now.some((k) => !known.current!.has(k));
+    const fresh = now.some(
+      (k) => !known.current!.has(k) && !(k.startsWith("post:") && wasSeen(k.slice(5))),
+    );
     for (const k of now) known.current.add(k);
     if (fresh && Date.now() - since.current > 5000 && pingEnabled()) playPing();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
+
+  // Erst nach der Prüfung oben (Effekte laufen in dieser Reihenfolge) die
+  // aktuellen Posts als bekannt merken
+  useEffect(() => {
+    for (const p of allPosts) seenPosts.current.add(p.id);
+  }, [allPosts]);
 
   return null;
 }
