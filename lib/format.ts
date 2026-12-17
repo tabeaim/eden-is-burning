@@ -76,6 +76,36 @@ export function compareInplay(
   );
 }
 
+type InplayItem = {
+  inplay_date: string;
+  inplay_time?: string | null;
+  created_at?: string;
+  chat_id?: string | null;
+};
+
+// Wie compareInplay, aber mit Blick auf die ganze Liste: Eine Szene ohne
+// Tageszeit steht hinter den SMS-Szenen (mit chat_id) desselben Tages – meist
+// schreiben die Charaktere sich, um sich dann zu treffen. Szenen mit Tageszeit
+// sortieren wie sonst nach ihrer Zeit.
+export function inplayComparator(items: readonly InplayItem[]) {
+  const lastSms = new Map<string, number>();
+  for (const it of items) {
+    if (!it.chat_id) continue;
+    const r = inplayTimeRank(it.inplay_time);
+    lastSms.set(it.inplay_date, Math.max(lastSms.get(it.inplay_date) ?? -1, r));
+  }
+  const rank = (it: InplayItem) => {
+    const r = inplayTimeRank(it.inplay_time);
+    if (r !== -1 || it.chat_id) return r;
+    const sms = lastSms.get(it.inplay_date);
+    return sms === undefined ? -1 : sms + 0.5;
+  };
+  return (a: InplayItem, b: InplayItem): number =>
+    a.inplay_date.localeCompare(b.inplay_date) ||
+    rank(a) - rank(b) ||
+    (a.created_at ?? "").localeCompare(b.created_at ?? "");
+}
+
 // Zeitpunkt numerisch, z.B. "22.11.2021, 14:30" (für kompakte Zeilen)
 export function formatDateTimeShort(iso: string): string {
   const dt = new Date(iso);

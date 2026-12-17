@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useStore, whoseTurn } from "@/lib/store";
 import { useSessionState } from "@/lib/session-state";
-import { compareInplay } from "@/lib/format";
+import { inplayComparator } from "@/lib/format";
 import { TabRule } from "@/components/TabRule";
 import { PageHeader } from "@/components/PageHeader";
 import { Icon } from "@/components/Icon";
@@ -229,6 +229,7 @@ export default function ScenesPage() {
     return true;
   });
 
+  const compareInplay = inplayComparator(filtered);
   const sorted = [...filtered].sort((a, b) => {
     let cmp = 0;
     switch (sortKey) {

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useSessionState } from "@/lib/session-state";
 import {
-  compareInplay,
+  inplayComparator,
   formatDateTimeShort,
   formatInplayDate,
   formatInplayDateWeekday,
@@ -162,11 +162,13 @@ export default function TimelinePage() {
     character,
   );
 
-  const allEntries: Entry[] = [
+  const unsorted: Entry[] = [
     ...shownScenes.map((s): Entry => ({ kind: "scene", date: s.inplay_date, scene: s })),
     ...(plot?.off_scenes ?? []).map((o): Entry => ({ kind: "off", date: o.inplay_date, off: o })),
-    // neueste zuerst; am selben Tag nach Tageszeit, Einträge ohne Uhrzeit zuletzt
-  ].sort((a, b) => compareInplay(entryItem(b), entryItem(a)));
+  ];
+  // neueste zuerst; am selben Tag nach Tageszeit (Szenen ohne Tageszeit nach den SMS)
+  const byInplay = inplayComparator(unsorted.map(entryItem));
+  const allEntries = unsorted.sort((a, b) => byInplay(entryItem(b), entryItem(a)));
 
   // Jahres-Filter (z.B. Rückblenden nach 2014): Auswahl aus den vorhandenen
   // Jahren; nicht mehr vorhandene Jahre in der Auswahl zählen nicht.

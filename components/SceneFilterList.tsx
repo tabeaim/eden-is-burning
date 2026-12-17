@@ -4,7 +4,7 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import type { Scene } from "@/lib/types";
 import { SCENE_KINDS, newestMessage, sceneKind, scenePlace, type SceneKind } from "@/lib/chats";
 import { SCENE_TABLE_COLS, SceneTableRow } from "./SceneCard";
-import { compareInplay } from "@/lib/format";
+import { inplayComparator } from "@/lib/format";
 import { useStore } from "@/lib/store";
 
 type Status = "all" | "active" | "closed";
@@ -136,6 +136,7 @@ export function SceneFilterList({ scenes, ownIds = [] }: { scenes: Scene[]; ownI
     (casts.get(s.id) ?? []).map((id) => character(id)?.name.split(" ")[0] ?? "").join(" ");
   const byText = (f: (s: Scene) => string) => (a: Scene, b: Scene) =>
     f(a).localeCompare(f(b), "de", { sensitivity: "base" });
+  const compareInplay = inplayComparator(scenes);
   const compare: Record<Col, (a: Scene, b: Scene) => number> = {
     title: byText((s) => s.title),
     cast: byText(castOf),
