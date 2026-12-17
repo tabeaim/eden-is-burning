@@ -2,7 +2,7 @@
 
 import { ScriptEditor, ScriptView, useScriptViewer, useSpeaker } from "@/components/Script";
 import { cleanCopy } from "@/lib/cleanCopy";
-import { isScript, parseScript, scriptPlain, serializeScript, type ScriptLine } from "@/lib/script";
+import { isScript, parseScript, proseToScript, scriptPlain, scriptToProse, serializeScript, type ScriptLine } from "@/lib/script";
 import { useOpenPlace } from "@/components/LocationCategoryPicker";
 import { useMyPhone } from "@/components/phone/PhoneFrame";
 import { use, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -1030,6 +1030,9 @@ function PostRow({
   const viewer = useScriptViewer(post.scene_id);
   const speaker = useSpeaker(viewer);
   const [editLines, setEditLines] = useState<ScriptLine[]>([]);
+  // Beim Bearbeiten umschaltbar: wandelt den Post in Drehbuch bzw. Fließtext um
+  const [editScript, setEditScript] = useState(false);
+  const plainSpeaker = useSpeaker(undefined); // Vornamen, unabhängig von Handy-Kontakten
   // Eigene Posts – oder als Admin alle – dürfen bearbeitet/gelöscht werden.
   const canModify = !!currentPlayer && (canWriteAs(character.id) || isAdmin);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -1138,6 +1141,7 @@ function PostRow({
     setSplitting(false);
     setEditing(true);
     setEditCharId(character.id);
+    setEditScript(!!script);
     if (script) return setEditLines(script);
     setTimeout(() => {
       if (editRef.current) {
@@ -1154,6 +1158,16 @@ function PostRow({
   const editSearch = [...myChars.filter((c) => c.is_npc), ...extras].filter((c) => c.id !== character.id);
   const editChar = [...editOptions, ...editSearch].find((c) => c.id === editCharId) ?? character;
 
+  // Format beim Bearbeiten wechseln: der Inhalt wird mit umgewandelt
+  function convertEdit(toScript: boolean) {
+    if (toScript) {
+      setEditLines(proseToScript(editRef.current?.innerHTML ?? "", editChar.id));
+    } else if (editRef.current) {
+      editRef.current.innerHTML = scriptToProse(editLines, editChar.id, (l) => plainSpeaker(l).name);
+    }
+    setEditScript(toScript);
+  }
+
   function saveEdit() {
     const newChar = editChar.id !== character.id ? editChar : null;
     if (newChar) {
@@ -1167,7 +1181,7 @@ function PostRow({
     }
     updatePost(
       post.id,
-      script ? serializeScript(editLines) || post.content : (editRef.current?.innerHTML ?? post.content),
+      editScript ? serializeScript(editLines) || post.content : (editRef.current?.innerHTML || post.content),
       newChar?.id,
     );
     setEditing(false);
@@ -1211,7 +1225,11 @@ function PostRow({
   const prose = editing ? (
     <div className="flex-1 min-w-0">
       {/* Drehbuch-Posts: die Sprecher*innen stehen an den Zeilen, daher keine Auswahl */}
-      {!script && editOptions.length + editSearch.length > 1 && (
+      <Toggle checked={editScript} onChange={convertEdit} className="mb-3">
+        Drehbuch{" "}
+        <span className="text-text-tertiary">– wandelt den Post um</span>
+      </Toggle>
+      {!editScript && editOptions.length + editSearch.length > 1 && (
         <div className="mb-3">
           <div className="text-[0.875rem] uppercase tracking-wider text-text-tertiary">Gepostet als</div>
           <div className="mt-1">
@@ -1228,15 +1246,16 @@ function PostRow({
           )}
         </div>
       )}
-      {script ? (
+      {editScript && (
         <ScriptEditor
           lines={editLines}
           onChange={setEditLines}
-          self={character}
+          self={editChar}
           mine={currentPlayer ? [...charactersOf(currentPlayer.id), ...myNpcs] : []}
         />
-      ) : (
-        <>
+      )}
+      {/* Fließtext-Feld bleibt gemountet (Umwandeln liest und schreibt es) */}
+      <div className={editScript ? "hidden" : undefined}>
         <FormatBar target={editRef} className="mb-2" />
         <div
           ref={editRef}
@@ -1245,8 +1264,8 @@ function PostRow({
           lang="de"
           spellCheck
           className="reply-editor prose-serif w-full min-h-[120px] rounded-md border border-border-subtle bg-bg-primary px-4 py-3 text-text-primary outline-none focus:border-white/20"
-        />        </>
-      )}
+        />
+      </div>
       {!splitting && (
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         {chaptersReady && post.post_number > 1 && (

@@ -118,9 +118,26 @@ export function ScriptEditor({
       {lines.map((l, i) => (
         <div key={i} className="rounded-md border border-border-subtle bg-bg-primary/40 p-2.5">
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <span className="text-[0.75rem] uppercase tracking-wider text-text-tertiary">
+            {/* Art der Zeile umstellen (z. B. nach dem Umwandeln eines Fließtext-Posts) */}
+            <button
+              type="button"
+              onClick={() =>
+                onChange(
+                  lines.map((x, j): ScriptLine =>
+                    j !== i
+                      ? x
+                      : x.k === "dir"
+                        ? { k: "line", who: self?.id ?? null, name: self ? null : "", text: x.text }
+                        : { k: "dir", text: x.text },
+                  ),
+                )
+              }
+              title={l.k === "dir" ? "Zu Dialog machen" : "Zu Regie machen"}
+              className="inline-flex items-center gap-1 rounded text-[0.75rem] uppercase tracking-wider text-text-tertiary hover:text-accent"
+            >
               {l.k === "dir" ? "Regie" : "Dialog"}
-            </span>
+              <Icon name="refresh" size={11} />
+            </button>
             {l.k === "line" &&
               (l.who !== undefined && l.who !== null ? (
                 <>
