@@ -98,7 +98,7 @@ export function SceneEditPanel({
           : {}),
       header_url: headerUrl || null,
       // Format nur anfassen, wenn es sich ändert (Spalte: schema-scene-format.sql)
-      ...(postCount === 0 && script !== (scene.format === "script") ? { format: script ? ("script" as const) : null } : {}),
+      ...(script !== (scene.format === "script") ? { format: script ? ("script" as const) : null } : {}),
       participant_ids: selected,
       summary: summary.trim() || null,
     });
@@ -193,18 +193,11 @@ export function SceneEditPanel({
         Triggerwarnung anzeigen
       </Toggle>
 
-      {/* Format: nur umstellbar, solange noch nichts geschrieben wurde */}
-      {postCount === 0 ? (
-        <Toggle checked={script} onChange={setScript}>
-          Drehbuch-Format
-        </Toggle>
-      ) : (
-        scene.format === "script" && (
-          <p className="text-[0.8125rem] text-text-tertiary">
-            Drehbuch-Format – lässt sich nicht mehr umstellen, weil schon Posts da sind.
-          </p>
-        )
-      )}
+      {/* Format: nur der Start beim Schreiben – jeder Post lässt sich umschalten */}
+      <Toggle checked={script} onChange={setScript}>
+        Drehbuch-Format{" "}
+        <span className="text-text-tertiary">– Standard beim Schreiben, pro Post umschaltbar</span>
+      </Toggle>
 
       <Toggle checked={au} onChange={setAu}>
         <span className="italic">AU</span> – Alternate Universe

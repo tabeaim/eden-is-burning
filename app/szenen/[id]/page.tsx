@@ -15,6 +15,7 @@ import { countHits, highlightTerm } from "@/lib/highlight";
 import { postHtml, signatureHtml } from "@/lib/html";
 import { copyRich, useProseEditor } from "@/lib/editor";
 import { FormatBar } from "@/components/RichEditor";
+import { Toggle } from "@/components/Toggle";
 import { useSetPageMeta } from "@/lib/page-meta";
 import { SignatureText, signatureAlign } from "@/components/SignatureText";
 import { SceneAvatarToggle, SceneCharacterCard } from "@/components/SceneCharacterCard";
@@ -1571,8 +1572,9 @@ function ReplyBox({
   const [preview, setPreview] = useState<string | null>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   useProseEditor(editorRef);
-  // Drehbuch-Format: Zeilen-Editor statt Fließtext
-  const script = isScript(scene);
+  // Drehbuch-Format: Zeilen-Editor statt Fließtext. Die Szene gibt nur den Start vor,
+  // jeder Post lässt sich umschalten (Szenen dürfen gemischt sein).
+  const [script, setScript] = useState(() => (draft ? parseScript(draft.content) !== null : isScript(scene)));
   const viewer = useScriptViewer(scene.id);
   const [lines, setLines] = useState<ScriptLine[]>(
     () => parseScript(draft?.content) ?? [{ k: "line", who: draft?.character_id ?? suggestedCharId, text: "" }],
@@ -1584,7 +1586,7 @@ function ReplyBox({
   }, [suggestedCharId, draft]);
   // Entwurf ins Feld legen (einmal beim Öffnen – das Feld gehört danach dem Browser)
   useEffect(() => {
-    if (draft && editorRef.current) editorRef.current.innerHTML = draft.content;
+    if (draft && editorRef.current && !parseScript(draft.content)) editorRef.current.innerHTML = draft.content;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1700,13 +1702,24 @@ function ReplyBox({
             )}
           </div>
         </div>
+        {/* Pro Post umschaltbar; der jeweils andere Text bleibt erhalten */}
+        <Toggle
+          checked={script}
+          onChange={(on) => {
+            setScript(on);
+            setPreview(null);
+          }}
+        >
+          Drehbuch
+        </Toggle>
       </div>
 
-      {script ? (
+      {script && (
         // Drehbuch-Format: Regie- und Dialogzeilen statt Fließtext
         <ScriptEditor lines={lines} onChange={setLines} self={activeChar} mine={myChars} />
-      ) : (
-        <>
+      )}
+      {/* Fließtext-Feld bleibt beim Umschalten gemountet, damit nichts verloren geht */}
+      <div className={script ? "hidden" : undefined}>
         {/* Formatierungs-Toolbar */}
         <FormatBar target={editorRef} className="mb-2" />
 
@@ -1720,8 +1733,7 @@ function ReplyBox({
           data-placeholder={`Schreibe als ${activeChar?.name}…`}
           className="reply-editor prose-serif min-h-[160px] w-full rounded-md border border-border-subtle bg-bg-primary px-4 py-3 text-[0.9375rem] leading-[1.9] text-text-primary outline-none focus:border-white/20"
         />
-        </>
-      )}
+      </div>
 
       {pickingLock && (
         <LockDialog

@@ -302,7 +302,8 @@ export interface Scene {
   // mit diesem Entwurf, bis der erste Post veröffentlicht ist (schema-scene-drafts.sql)
   draft?: boolean;
   // Darstellung der Posts: "script" = Drehbuch-Format (Regie + Dialog, siehe
-  // lib/script.ts); sonst normaler Fließtext. Umstellbar, solange kein Post existiert.
+  // lib/script.ts); sonst normaler Fließtext. Nur der Start beim Schreiben – jeder Post
+  // erkennt sein Format selbst, Szenen dürfen gemischt sein.
   format?: "script" | null;
   // Alter Schalter „Versionen erlauben“ (schema-scene-versions.sql) – wird nicht
   // mehr ausgewertet, Szenen-Versionen sind immer erlaubt
