@@ -1033,6 +1033,8 @@ function PostRow({
   // Beim Bearbeiten umschaltbar: wandelt den Post in Drehbuch bzw. Fließtext um
   const [editScript, setEditScript] = useState(false);
   const plainSpeaker = useSpeaker(undefined); // Vornamen, unabhängig von Handy-Kontakten
+  // Vorschau beim Bearbeiten (HTML des Fließtext-Felds; Drehbuch liest die Zeilen direkt)
+  const [editPreview, setEditPreview] = useState<string | null>(null);
   // Eigene Posts – oder als Admin alle – dürfen bearbeitet/gelöscht werden.
   const canModify = !!currentPlayer && (canWriteAs(character.id) || isAdmin);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -1045,6 +1047,22 @@ function PostRow({
   // Beim Bearbeiten wählbar: als welcher Charakter der Post erscheint
   const [editCharId, setEditCharId] = useState(character.id);
   useProseEditor(editRef, editing);
+  // Offene Vorschau läuft beim Schreiben mit (auch bei Formatierung über die Toolbar)
+  const editPreviewOpen = editing && editPreview !== null;
+  useEffect(() => {
+    const el = editRef.current;
+    if (!editPreviewOpen || !el) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const obs = new MutationObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setEditPreview(el.innerHTML), 120);
+    });
+    obs.observe(el, { childList: true, subtree: true, characterData: true, attributes: true });
+    return () => {
+      obs.disconnect();
+      clearTimeout(timer);
+    };
+  }, [editPreviewOpen]);
   const [copied, setCopied] = useState(false);
   // Avatare/Signaturen ein-/ausklappen (Zustand liegt auf der Szenenseite)
   const avatars = useContext(SceneAvatarToggle);
@@ -1142,6 +1160,7 @@ function PostRow({
     setEditing(true);
     setEditCharId(character.id);
     setEditScript(!!script);
+    setEditPreview(null);
     if (script) return setEditLines(script);
     setTimeout(() => {
       if (editRef.current) {
@@ -1224,27 +1243,47 @@ function PostRow({
   }
   const prose = editing ? (
     <div className="flex-1 min-w-0">
-      {/* Drehbuch-Posts: die Sprecher*innen stehen an den Zeilen, daher keine Auswahl */}
-      <Toggle checked={editScript} onChange={convertEdit} className="mb-3">
-        Drehbuch{" "}
-        <span className="text-text-tertiary">– wandelt den Post um</span>
-      </Toggle>
-      {!editScript && editOptions.length + editSearch.length > 1 && (
-        <div className="mb-3">
-          <div className="text-[0.875rem] uppercase tracking-wider text-text-tertiary">Gepostet als</div>
-          <div className="mt-1">
-            <CharacterSelect
-              characters={editOptions}
-              value={editChar.id}
-              onChange={setEditCharId}
-              hint={(c) => (scene.participant_ids.includes(c.id) ? null : "steigt neu ein")}
-              search={{ placeholder: "SC oder Statist*in …", characters: editSearch }}
+      {/* Vorschau: so, wie der Post nach dem Speichern aussieht */}
+      {editPreview !== null && (
+        <div className="mb-4 rounded-lg border border-accent/30 bg-bg-primary/40 p-4">
+          <div className="mb-3 text-[0.875rem] uppercase tracking-wider text-accent">Vorschau</div>
+          {editScript ? (
+            <ScriptView lines={parseScript(serializeScript(editLines)) ?? []} viewer={viewer} />
+          ) : (
+            <div
+              className="prose-serif text-text-primary"
+              dangerouslySetInnerHTML={{
+                __html: postHtml(editPreview) || "<span style='opacity:.5'>(noch nichts geschrieben)</span>",
+              }}
             />
-          </div>
-          {editChar.id !== character.id && !scene.participant_ids.includes(editChar.id) && (
-            <div className="mt-0.5 text-[0.8125rem] text-accent">steigt neu in die Szene ein</div>
           )}
         </div>
+      )}
+      {/* Charakter-Auswahl und Drehbuch-Schalter in einer Zeile. Drehbuch-Posts:
+          die Sprecher*innen stehen an den Zeilen, daher keine Auswahl */}
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        {!editScript && editOptions.length + editSearch.length > 1 ? (
+          <div>
+            <div className="text-[0.875rem] uppercase tracking-wider text-text-tertiary">Gepostet als</div>
+            <div className="mt-1">
+              <CharacterSelect
+                characters={editOptions}
+                value={editChar.id}
+                onChange={setEditCharId}
+                hint={(c) => (scene.participant_ids.includes(c.id) ? null : "steigt neu ein")}
+                search={{ placeholder: "SC oder Statist*in …", characters: editSearch }}
+              />
+            </div>
+          </div>
+        ) : (
+          <span />
+        )}
+        <Toggle checked={editScript} onChange={convertEdit} className="mb-1">
+          Drehbuch
+        </Toggle>
+      </div>
+      {!editScript && editChar.id !== character.id && !scene.participant_ids.includes(editChar.id) && (
+        <div className="-mt-2 mb-3 text-[0.8125rem] text-accent">steigt neu in die Szene ein</div>
       )}
       {editScript && (
         <ScriptEditor
@@ -1282,6 +1321,16 @@ function PostRow({
           className="px-2 text-[0.8125rem] text-text-tertiary hover:text-text-primary"
         >
           Abbrechen
+        </button>
+        <button
+          onClick={() => setEditPreview((p) => (p === null ? (editRef.current?.innerHTML ?? "") : null))}
+          className={`rounded-md border border-border-subtle px-4 py-1.5 text-[0.8125rem] transition-colors ${
+            editPreview !== null
+              ? "bg-accent-soft border-accent/50 text-text-primary"
+              : "bg-white/[0.04] hover:bg-white/[0.08] text-text-secondary hover:text-text-primary"
+          }`}
+        >
+          {editPreview !== null ? "Vorschau aus" : "Vorschau"}
         </button>
         <button
           onClick={saveEdit}
@@ -1689,7 +1738,7 @@ function ReplyBox({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
         <div className="flex items-center gap-2.5">
           <div>
             <div className="text-[0.875rem] uppercase tracking-wider text-text-tertiary">
@@ -1716,9 +1765,6 @@ function ReplyBox({
                 <div className="text-[0.875rem] text-text-primary">{activeChar?.name}</div>
               )}
             </div>
-            {activeChar && !scene.participant_ids.includes(activeChar.id) && (
-              <div className="mt-0.5 text-[0.8125rem] text-accent">steigt neu in die Szene ein</div>
-            )}
           </div>
         </div>
         {/* Pro Post umschaltbar; der jeweils andere Text bleibt erhalten */}
@@ -1728,10 +1774,14 @@ function ReplyBox({
             setScript(on);
             setPreview(null);
           }}
+          className="mb-1"
         >
           Drehbuch
         </Toggle>
       </div>
+      {activeChar && !scene.participant_ids.includes(activeChar.id) && (
+        <div className="-mt-2 mb-3 text-[0.8125rem] text-accent">steigt neu in die Szene ein</div>
+      )}
 
       {script && (
         // Drehbuch-Format: Regie- und Dialogzeilen statt Fließtext
