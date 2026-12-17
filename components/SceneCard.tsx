@@ -462,11 +462,18 @@ export function SceneTableRow({ scene, castIds }: { scene: Scene; castIds?: stri
             />
           ))}
         </span>
-        <span className="min-w-0 truncate" title={joinNamesAnd(participants.map((c) => c.name))}>
+        <span className="min-w-0 truncate">
+          {/* Namen führen aufs Charakterprofil (liegen über dem Zeilen-Link) */}
           {participants.map((c, n) => (
-            <span key={c.id} className={c.id === turnId ? "text-accent" : undefined}>
+            <span key={c.id}>
               {n > 0 && (n === participants.length - 1 ? " & " : ", ")}
-              {c.name.split(" ")[0]}
+              <Link
+                href={`/charaktere/${c.id}`}
+                title={c.name}
+                className={`relative z-10 hover:text-accent hover:underline ${c.id === turnId ? "text-accent" : ""}`}
+              >
+                {c.name.split(" ")[0]}
+              </Link>
             </span>
           ))}
         </span>

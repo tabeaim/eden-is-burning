@@ -31,6 +31,8 @@ const COLS: { key: Col; label: string; desc: boolean; mobile?: boolean }[] = [
 const DEFAULT_WIDTHS = [300, 220, 150, 90, 140];
 const MIN_WIDTH = 64;
 const WIDTHS_KEY = "eden.sceneTable.widths";
+// Ab so vielen Szenen wird die Tabelle in Seiten geteilt
+const PAGE_SIZE = 20;
 
 function savedWidths(): number[] {
   if (typeof window === "undefined") return DEFAULT_WIDTHS;
@@ -60,6 +62,7 @@ export function SceneFilterList({ scenes, ownIds = [] }: { scenes: Scene[]; ownI
   const [kinds, setKinds] = useState<SceneKind[]>([]);
   const [status, setStatus] = useState<Status>("all");
   const [sort, setSort] = useState<{ col: Col; desc: boolean }>({ col: "inplay", desc: true });
+  const [page, setPage] = useState(0);
   const [widths, setWidths] = useState<number[]>(savedWidths);
   const headRefs = useRef<(HTMLElement | null)[]>([]);
   const present = SCENE_KINDS.filter((k) => scenes.some((s) => sceneKind(s) === k.value));
@@ -151,6 +154,10 @@ export function SceneFilterList({ scenes, ownIds = [] }: { scenes: Scene[]; ownI
     return (sort.desc ? -r : r) || compareInplay(b, a);
   });
 
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const visible = shown.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+
   const cols = `1.75rem ${widths.map((w) => `minmax(0,${w}fr)`).join(" ")}`;
 
   return (
@@ -158,7 +165,10 @@ export function SceneFilterList({ scenes, ownIds = [] }: { scenes: Scene[]; ownI
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex flex-wrap gap-1.5">
           {STATUS.map(([key, label]) => (
-            <button key={key} aria-pressed={status === key} onClick={() => setStatus(key)} className={pill(status === key)}>
+            <button key={key} aria-pressed={status === key} onClick={() => {
+                setStatus(key);
+                setPage(0);
+              }} className={pill(status === key)}>
               {label}
             </button>
           ))}
@@ -169,9 +179,10 @@ export function SceneFilterList({ scenes, ownIds = [] }: { scenes: Scene[]; ownI
               <button
                 key={k.value}
                 aria-pressed={kinds.includes(k.value)}
-                onClick={() =>
-                  setKinds((cur) => (cur.includes(k.value) ? cur.filter((x) => x !== k.value) : [...cur, k.value]))
-                }
+                onClick={() => {
+                  setKinds((cur) => (cur.includes(k.value) ? cur.filter((x) => x !== k.value) : [...cur, k.value]));
+                  setPage(0);
+                }}
                 className={pill(kinds.includes(k.value))}
               >
                 {KIND_PLURAL[k.value]}
@@ -209,9 +220,10 @@ export function SceneFilterList({ scenes, ownIds = [] }: { scenes: Scene[]; ownI
                 >
                   <button
                     type="button"
-                    onClick={() =>
-                      setSort((cur) => (cur.col === c.key ? { col: c.key, desc: !cur.desc } : { col: c.key, desc: c.desc }))
-                    }
+                    onClick={() => {
+                      setSort((cur) => (cur.col === c.key ? { col: c.key, desc: !cur.desc } : { col: c.key, desc: c.desc }));
+                      setPage(0);
+                    }}
                     title={`Nach „${c.label}" sortieren`}
                     className={`max-w-full truncate py-1 uppercase tracking-wider transition-colors hover:text-text-primary ${
                       active ? "text-accent" : ""
@@ -237,11 +249,80 @@ export function SceneFilterList({ scenes, ownIds = [] }: { scenes: Scene[]; ownI
               );
             })}
           </div>
-          {shown.map((s) => (
+          {visible.map((s) => (
             <SceneTableRow key={s.id} scene={s} castIds={casts.get(s.id)} />
           ))}
         </div>
       )}
+      {pages > 1 && <Pager page={current} pages={pages} onPage={setPage} total={shown.length} />}
     </>
+  );
+}
+
+// Seitenzahlen unter der Tabelle: Pfeile vor/zurück, dazwischen die Seiten; bei
+// vielen Seiten nur erste, letzte und die um die aktuelle, Lücken als …
+function Pager({
+  page,
+  pages,
+  total,
+  onPage,
+}: {
+  page: number;
+  pages: number;
+  total: number;
+  onPage: (n: number) => void;
+}) {
+  const nums: (number | null)[] = [];
+  for (let n = 0; n < pages; n++) {
+    if (n === 0 || n === pages - 1 || Math.abs(n - page) <= 1) nums.push(n);
+    else if (nums[nums.length - 1] !== null) nums.push(null);
+  }
+  const btn = (active: boolean) =>
+    `flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-[0.8125rem] tabular-nums transition-colors ${
+      active ? "bg-accent font-medium text-black" : "text-text-secondary hover:bg-white/[0.04] hover:text-text-primary"
+    }`;
+  return (
+    <nav aria-label="Seiten" className="mt-3 flex flex-wrap items-center justify-between gap-2">
+      <span className="text-[0.8125rem] text-text-tertiary">
+        {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} von {total}
+      </span>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label="Vorherige Seite"
+          disabled={page === 0}
+          onClick={() => onPage(page - 1)}
+          className={`${btn(false)} disabled:opacity-30 disabled:hover:bg-transparent`}
+        >
+          ‹
+        </button>
+        {nums.map((n, i) =>
+          n === null ? (
+            <span key={`gap${i}`} className="px-1 text-text-tertiary">
+              …
+            </span>
+          ) : (
+            <button
+              key={n}
+              type="button"
+              aria-current={n === page ? "page" : undefined}
+              onClick={() => onPage(n)}
+              className={btn(n === page)}
+            >
+              {n + 1}
+            </button>
+          ),
+        )}
+        <button
+          type="button"
+          aria-label="Nächste Seite"
+          disabled={page === pages - 1}
+          onClick={() => onPage(page + 1)}
+          className={`${btn(false)} disabled:opacity-30 disabled:hover:bg-transparent`}
+        >
+          ›
+        </button>
+      </div>
+    </nav>
   );
 }
