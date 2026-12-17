@@ -55,7 +55,7 @@ const pill = (active: boolean) =>
 // den Spaltenkopf (nochmal klicken dreht die Richtung um), Standard: In-Game,
 // das Neueste zuerst. Die Spaltenbreiten lassen sich an den Kanten im Kopf
 // verschieben (Doppelklick setzt zurück) und bleiben pro Gerät gespeichert.
-export function SceneFilterList({ scenes }: { scenes: Scene[] }) {
+export function SceneFilterList({ scenes, ownIds = [] }: { scenes: Scene[]; ownIds?: string[] }) {
   const { postsOf, chatMessages, character } = useStore();
   const [kinds, setKinds] = useState<SceneKind[]>([]);
   const [status, setStatus] = useState<Status>("all");
@@ -105,8 +105,32 @@ export function SceneFilterList({ scenes }: { scenes: Scene[] }) {
     const posts = postsOf(s.id);
     return posts.length ? posts[posts.length - 1].created_at : s.created_at;
   };
+  // Beteiligte aus Sicht des Profils: die Gegenparts vorne – wer zuerst in der
+  // Szene gepostet hat zuerst, wer noch nicht gepostet hat danach (in Zugfolge) –,
+  // die eigenen Charaktere (ownIds) am Ende. So sortiert „Beteiligte" alle Szenen
+  // mit derselben Person zusammen.
+  const own = new Set(ownIds);
+  const castIds = (s: Scene): string[] => {
+    const authors = s.chat_id
+      ? chatMessages
+          .filter((m) => m.scene_id === s.id && m.kind !== "date")
+          .sort((a, b) => a.created_at.localeCompare(b.created_at))
+          .map((m) => m.character_id)
+      : postsOf(s.id).map((p) => p.character_id);
+    const firstAt = (id: string) => {
+      const n = authors.indexOf(id);
+      return n === -1 ? Infinity : n;
+    };
+    const others = s.participant_ids
+      .filter((id) => !own.has(id))
+      .map((id, n) => ({ id, n }))
+      .sort((a, b) => firstAt(a.id) - firstAt(b.id) || a.n - b.n)
+      .map((x) => x.id);
+    return [...others, ...s.participant_ids.filter((id) => own.has(id))];
+  };
+  const casts = new Map(scenes.map((s) => [s.id, castIds(s)]));
   const castOf = (s: Scene) =>
-    s.participant_ids.map((id) => character(id)?.name.split(" ")[0] ?? "").join(" ");
+    (casts.get(s.id) ?? []).map((id) => character(id)?.name.split(" ")[0] ?? "").join(" ");
   const byText = (f: (s: Scene) => string) => (a: Scene, b: Scene) =>
     f(a).localeCompare(f(b), "de", { sensitivity: "base" });
   const compare: Record<Col, (a: Scene, b: Scene) => number> = {
@@ -214,7 +238,7 @@ export function SceneFilterList({ scenes }: { scenes: Scene[] }) {
             })}
           </div>
           {shown.map((s) => (
-            <SceneTableRow key={s.id} scene={s} />
+            <SceneTableRow key={s.id} scene={s} castIds={casts.get(s.id)} />
           ))}
         </div>
       )}

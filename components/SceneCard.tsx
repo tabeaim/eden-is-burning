@@ -390,9 +390,11 @@ export function SceneRow({ scene }: { scene: Scene }) {
 export const SCENE_TABLE_COLS =
   "grid grid-cols-[1.75rem_minmax(0,1fr)_auto] md:grid-cols-(--scene-cols) items-center gap-x-4";
 
-export function SceneTableRow({ scene }: { scene: Scene }) {
+// castIds: Reihenfolge der Beteiligten (Gegenpart zuerst, siehe SceneFilterList);
+// ohne Angabe die Zugfolge der Szene.
+export function SceneTableRow({ scene, castIds }: { scene: Scene; castIds?: string[] }) {
   const character = useCharacterIn(scene);
-  const participants = scene.participant_ids
+  const participants = (castIds ?? scene.participant_ids)
     .map((id) => character(id))
     .filter(Boolean) as Character[];
   const { posts, last, lastHref, none } = useLastEntry(scene);

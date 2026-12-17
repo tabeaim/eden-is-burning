@@ -255,7 +255,7 @@ export default function CharacterPage({
           )}
         </div>
       )}
-      {topTab === "inplay" && <InplayTab inScenes={profileScenes} />}
+      {topTab === "inplay" && <InplayTab inScenes={profileScenes} charId={c.id} />}
       {topTab === "relations" && (
         <RelationsTab c={c} coChars={coChars} canEdit={playsAs(c, store.currentPlayerId)} />
       )}
@@ -586,14 +586,14 @@ function LookTab({ c }: { c: Character }) {
   );
 }
 
-function InplayTab({ inScenes }: { inScenes: Scene[] }) {
+function InplayTab({ inScenes, charId }: { inScenes: Scene[]; charId: string }) {
   return (
     <section>
       <SectionHeading>scenes.</SectionHeading>
       {inScenes.length === 0 ? (
         <p className="text-[0.875rem] text-text-tertiary">Noch in keiner Szene.</p>
       ) : (
-        <SceneFilterList scenes={inScenes} />
+        <SceneFilterList scenes={inScenes} ownIds={[charId]} />
       )}
     </section>
   );

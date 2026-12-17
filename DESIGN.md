@@ -104,7 +104,10 @@ Zeitangaben zu Posts immer als Datum + Uhrzeit, nie relativ („vor 18 Stunden")
 3. **`SceneTableRow`** – Tabellenzeile für die Szenenliste der Profile (Charakter
    und Spieler*in, `SceneFilterList`). Spalten (Kopf und Zeilen teilen sich
    `SCENE_TABLE_COLS`): Streichholz · Szene (Titel, Tags; darunter Chapter und AU)
-   · Beteiligte (Avatare + Vornamen, wer dran ist in Akzentfarbe) · Ort · In-Game
+   · Beteiligte (Avatare + Vornamen, wer dran ist in Akzentfarbe; aus Sicht des
+   Profils: Gegenparts vorn in der Reihenfolge ihres ersten Posts, wer noch nicht
+   gepostet hat danach, die eigenen Charaktere am Ende – Sortieren nach
+   „Beteiligte" gruppiert so alle Szenen mit derselben Person) · Ort · In-Game
    (Datum numerisch) · Letzter Post (wer + Datum und Uhrzeit, springt dorthin).
    Unter `md` nur Streichholz, Szene mit Ort · Datum darunter und letzter Post.
    Sortiert wird per Klick auf den Spaltenkopf, nochmal klicken dreht die Richtung
