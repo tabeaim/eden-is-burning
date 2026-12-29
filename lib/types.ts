@@ -306,7 +306,8 @@ export interface Scene {
   // erkennt sein Format selbst, Szenen dürfen gemischt sein.
   format?: "script" | null;
   // Fließtext-Posts wie in einem Forum statt im Roman-Satz: Umbrüche wie getippt,
-  // ohne Einzüge und Blocksatz (schema-scene-forum-format.sql)
+  // ohne Einzüge und Blocksatz (schema-scene-forum-format.sql). Standard der Szene,
+  // einzelne Posts können abweichen (`Post.forum_format`)
   forum_format?: boolean;
   // Alter Schalter „Versionen erlauben“ (schema-scene-versions.sql) – wird nicht
   // mehr ausgewertet, Szenen-Versionen sind immer erlaubt
@@ -344,6 +345,9 @@ export interface Post {
   content: string;
   post_number: number;
   created_at: string;
+  // Eigene Formatierung: true = Forum, false = Buch, leer = wie die Szene
+  // (`Scene.forum_format`, schema-scene-forum-format.sql)
+  forum_format?: boolean | null;
   // Nur im Browser: Der Text ist noch nicht geladen (`content` ist leer). Beim Start
   // kommen von allen Posts nur die Eckdaten, der Text erst beim Öffnen der Szene.
   partial?: boolean;
@@ -380,6 +384,7 @@ export interface PostDraft {
   content: string;
   created_at: string;
   updated_at: string;
+  forum_format?: boolean | null; // wie bei `Post`
 }
 
 // Ein benannter Ort innerhalb einer Area (z.B. "Café Marlowe").

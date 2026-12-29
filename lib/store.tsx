@@ -124,8 +124,9 @@ interface StoreValue extends PersistedState {
   setSubscribed: (itemId: string, on: boolean) => void;
   // mutations
   // `lock`: Post gleich beim Veröffentlichen vor diesen Spieler*innen verstecken
-  addPost: (sceneId: string, characterId: string, content: string, lock?: NewPostLock) => void;
-  updatePost: (postId: string, content: string, characterId?: string) => void;
+  addPost: (sceneId: string, characterId: string, content: string, lock?: NewPostLock, forumFormat?: boolean | null) => void;
+  // `forumFormat`: eigene Formatierung des Posts, null = wie die Szene, undefined = unverändert
+  updatePost: (postId: string, content: string, characterId?: string, forumFormat?: boolean | null) => void;
   deletePost: (postId: string) => void;
   // Inhalt verstecken: Sperre eines Posts (postId) oder der ganzen Szene (null)
   // (ohne postId: die Sperre der ganzen Szene; Phasen über phasesOf/phaseAt)
@@ -143,7 +144,7 @@ interface StoreValue extends PersistedState {
   setLock: (sceneId: string, hiddenFrom: string[], message: string, target: LockTarget) => void;
   // Entwürfe für Antworten: nur für die Person sichtbar, die sie geschrieben hat
   drafts: PostDraft[];
-  saveDraft: (sceneId: string, characterId: string, content: string, draftId?: string) => void;
+  saveDraft: (sceneId: string, characterId: string, content: string, draftId?: string, forumFormat?: boolean | null) => void;
   deleteDraft: (draftId: string) => void;
   addQuote: (postId: string, text: string) => void;
   removeQuote: (quoteId: string) => void;
@@ -992,10 +993,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [myPlayerId]);
   const saveDraft = useCallback(
-    (sceneId: string, characterId: string, content: string, draftId?: string) => {
+    (sceneId: string, characterId: string, content: string, draftId?: string, forumFormat?: boolean | null) => {
       if (!myPlayerId) return;
       const now = new Date().toISOString();
-      const patch = { character_id: characterId, content: content.trim(), updated_at: now };
+      const patch = {
+        character_id: characterId,
+        content: content.trim(),
+        updated_at: now,
+        ...(forumFormat !== undefined ? { forum_format: forumFormat } : {}),
+      };
       if (draftId) {
         persist("saveDraft", supabase.from("post_drafts").update(patch).eq("id", draftId));
         setDrafts((d) => d.map((x) => (x.id === draftId ? { ...x, ...patch } : x)));
@@ -1469,7 +1475,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addPost = useCallback(
-    (sceneId: string, characterId: string, content: string, lock?: NewPostLock) => {
+    (sceneId: string, characterId: string, content: string, lock?: NewPostLock, forumFormat?: boolean | null) => {
       setState((s) => {
         const scenePosts = s.posts.filter((p) => p.scene_id === sceneId);
         const nextNumber =
@@ -1483,6 +1489,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           content: content.trim(),
           post_number: nextNumber,
           created_at: new Date().toISOString(),
+          // nur mitschicken, wenn der Post von der Szene abweicht
+          ...(typeof forumFormat === "boolean" ? { forum_format: forumFormat } : {}),
         };
         // Gleich versteckt: erst die Sperre speichern, dann den Post – so steht er
         // nie ungeschützt in der Datenbank. Scheitert die Sperre, bleibt der Post
@@ -1542,9 +1550,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [subscribe, currentPlayer],
   );
 
-  // Text ändern – und auf Wunsch den Charakter, als der gepostet wurde
-  const updatePost = useCallback((postId: string, content: string, characterId?: string) => {
-    const patch = characterId ? { content, character_id: characterId } : { content };
+  // Text ändern – und auf Wunsch den Charakter, als der gepostet wurde, und die Formatierung
+  const updatePost = useCallback((postId: string, content: string, characterId?: string, forumFormat?: boolean | null) => {
+    const patch = {
+      content,
+      ...(characterId ? { character_id: characterId } : {}),
+      ...(forumFormat !== undefined ? { forum_format: forumFormat } : {}),
+    };
     persist(
       "updatePost",
       supabase.from("posts").update(patch).eq("id", postId),

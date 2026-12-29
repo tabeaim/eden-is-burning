@@ -230,7 +230,7 @@ export default function NewScenePage() {
 
         <Toggle checked={forum} onChange={setForum}>
           Forum-Formatierung{" "}
-          <span className="text-text-tertiary">– ohne Einzüge und Blocksatz, Umbrüche wie getippt</span>
+          <span className="text-text-tertiary">– ohne Einzüge und Blocksatz; Standard der Szene, pro Post umschaltbar</span>
         </Toggle>
 
         {!phone && (

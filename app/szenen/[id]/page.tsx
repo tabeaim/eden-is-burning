@@ -38,9 +38,13 @@ import { RichText } from "@/components/RichText";
 import { SceneDownload } from "@/components/SceneDownload";
 import { postBlocks, type ExportDoc } from "@/lib/sceneExport";
 
-// Klassen des Fließtexts: Roman-Satz oder – pro Szene abschaltbar – wie im Forum
-const proseClass = (scene: Pick<Scene, "forum_format">) =>
-  scene.forum_format ? "prose-serif prose-forum" : "prose-serif";
+// Klassen des Fließtexts: Roman-Satz oder wie im Forum
+const proseClass = (forum: boolean) => (forum ? "prose-serif prose-forum" : "prose-serif");
+// Forum-Formatierung? Der Post entscheidet selbst, sonst gilt der Standard der Szene
+const isForum = (scene: Pick<Scene, "forum_format"> | undefined, own: boolean | null | undefined) =>
+  own ?? Boolean(scene?.forum_format);
+// Schalter-Stellung → gespeicherter Wert: wie die Szene = leer (folgt ihr auch später)
+const ownForum = (scene: Scene, on: boolean) => (on === Boolean(scene.forum_format) ? null : on);
 
 function focusReplyEditor() {
   const el = document.getElementById("reply-box");
@@ -49,7 +53,7 @@ function focusReplyEditor() {
 }
 
 // Text eines Posts als HTML, in dem die Suche zählt – dieselbe Aufbereitung wie
-// in der Anzeige. Je Post (und Formatierung der Szene) nur einmal berechnet.
+// in der Anzeige. Je Post (und Formatierung) nur einmal berechnet.
 const searchCache = { novel: new WeakMap<Post, string[]>(), forum: new WeakMap<Post, string[]>() };
 function searchableHtml(post: Post, forum: boolean): string[] {
   const cache = forum ? searchCache.forum : searchCache.novel;
@@ -230,7 +234,7 @@ export default function ScenePage({
         author: characterHere(p.character_id)?.name ?? "Unbekannt",
         blocks: postBlocks(p.content, {
           hidden: p.hidden,
-          forum: s.forum_format,
+          forum: isForum(s, p.forum_format),
           speaker: (who, name) => (who && characterHere(who)?.name) || name?.trim() || "Jemand",
         }),
       })),
@@ -287,16 +291,16 @@ export default function ScenePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene?.id, posts.length, postsLoading]);
 
-  const forum = Boolean(scene?.forum_format);
+  const sceneForum = scene?.forum_format;
   const hits = useMemo(
     () =>
       searchTerm.trim() && !postsLoading
         ? posts.flatMap((p) => {
-            const n = searchableHtml(p, forum).reduce((sum, html) => sum + countHits(html, searchTerm), 0);
+            const n = searchableHtml(p, isForum({ forum_format: sceneForum }, p.forum_format)).reduce((sum, html) => sum + countHits(html, searchTerm), 0);
             return Array.from({ length: n }, (_, i) => ({ postId: p.id, n: i }));
           })
         : [],
-    [posts, searchTerm, postsLoading, forum],
+    [posts, searchTerm, postsLoading, sceneForum],
   );
   const hitIndex = currentHit
     ? hits.findIndex((h) => h.postId === currentHit.postId && h.n === currentHit.n)
@@ -1039,6 +1043,10 @@ function PostRow({
   const [editLines, setEditLines] = useState<ScriptLine[]>([]);
   // Beim Bearbeiten umschaltbar: wandelt den Post in Drehbuch bzw. Fließtext um
   const [editScript, setEditScript] = useState(false);
+  // Buch- oder Forum-Formatierung: eigene Wahl des Posts, leer = wie die Szene
+  const forum = isForum(scene, post.forum_format);
+  const [editOwnForum, setEditOwnForum] = useState<boolean | null>(null);
+  const editForum = isForum(scene, editOwnForum);
   const plainSpeaker = useSpeaker(undefined); // Vornamen, unabhängig von Handy-Kontakten
   // Vorschau beim Bearbeiten (HTML des Fließtext-Felds; Drehbuch liest die Zeilen direkt)
   const [editPreview, setEditPreview] = useState<string | null>(null);
@@ -1167,6 +1175,7 @@ function PostRow({
     setEditing(true);
     setEditCharId(character.id);
     setEditScript(!!script);
+    setEditOwnForum(post.forum_format ?? null);
     setEditPreview(null);
     if (script) return setEditLines(script);
     setTimeout(() => {
@@ -1209,6 +1218,7 @@ function PostRow({
       post.id,
       editScript ? serializeScript(editLines) || post.content : (editRef.current?.innerHTML || post.content),
       newChar?.id,
+      editOwnForum !== (post.forum_format ?? null) ? editOwnForum : undefined,
     );
     setEditing(false);
   }
@@ -1221,8 +1231,8 @@ function PostRow({
   // Gleiches Objekt über Renderings hinweg: React fasst das HTML dann nicht an und
   // die Textauswahl geht beim Einblenden des Zitat-Knopfs nicht verloren.
   const html = useMemo(
-    () => ({ __html: highlightTerm(postHtml(post.content, scene.forum_format), term ?? "") }),
-    [post.content, scene.forum_format, term],
+    () => ({ __html: highlightTerm(postHtml(post.content, forum), term ?? "") }),
+    [post.content, forum, term],
   );
   const card = <SceneCharacterCard character={character} player={player} at={at} />;
   if (post.hidden) {
@@ -1258,9 +1268,9 @@ function PostRow({
             <ScriptView lines={parseScript(serializeScript(editLines)) ?? []} viewer={viewer} />
           ) : (
             <div
-              className={`${proseClass(scene)} text-text-primary`}
+              className={`${proseClass(editForum)} text-text-primary`}
               dangerouslySetInnerHTML={{
-                __html: postHtml(editPreview, scene.forum_format) || "<span style='opacity:.5'>(noch nichts geschrieben)</span>",
+                __html: postHtml(editPreview, editForum) || "<span style='opacity:.5'>(noch nichts geschrieben)</span>",
               }}
             />
           )}
@@ -1285,9 +1295,16 @@ function PostRow({
         ) : (
           <span />
         )}
-        <Toggle checked={editScript} onChange={convertEdit} className="mb-1">
-          Drehbuch
-        </Toggle>
+        <div className="mb-1 flex flex-wrap items-center gap-x-5 gap-y-2">
+          {!editScript && (
+            <Toggle checked={editForum} onChange={(on) => setEditOwnForum(ownForum(scene, on))}>
+              Forum-Formatierung
+            </Toggle>
+          )}
+          <Toggle checked={editScript} onChange={convertEdit}>
+            Drehbuch
+          </Toggle>
+        </div>
       </div>
       {!editScript && editChar.id !== character.id && !scene.participant_ids.includes(editChar.id) && (
         <div className="-mt-2 mb-3 text-[0.8125rem] text-accent">steigt neu in die Szene ein</div>
@@ -1309,7 +1326,7 @@ function PostRow({
           suppressContentEditableWarning
           lang="de"
           spellCheck
-          className={`reply-editor ${proseClass(scene)} w-full min-h-[120px] rounded-md border border-border-subtle bg-bg-primary px-4 py-3 text-text-primary outline-none focus:border-white/20`}
+          className={`reply-editor ${proseClass(editForum)} w-full min-h-[120px] rounded-md border border-border-subtle bg-bg-primary px-4 py-3 text-text-primary outline-none focus:border-white/20`}
         />
       </div>
       {!splitting && (
@@ -1370,7 +1387,7 @@ function PostRow({
       ) : (
         <div
           ref={proseRef}
-          className={`${proseClass(scene)} text-text-primary`}
+          className={`${proseClass(forum)} text-text-primary`}
           dangerouslySetInnerHTML={html}
         />
       )}
@@ -1516,7 +1533,7 @@ function PostRow({
 // Post veröffentlichen (aus dem Antwortfeld oder aus einem Entwurf)
 function usePublish(scene: Scene) {
   const { addPost, updateScene, updateCharacter, currentPlayer } = useStore();
-  return (c: Character, html: string, lock?: NewPostLock) => {
+  return (c: Character, html: string, lock?: NewPostLock, ownFormat?: boolean | null) => {
     // Als Statist*in antworten heißt: sie (zeitweise) bespielen
     if (currentPlayer && tierOf(c) === "extra" && !(c.co_owner_ids ?? []).includes(currentPlayer.id)) {
       updateCharacter(c.id, { co_owner_ids: [...(c.co_owner_ids ?? []), currentPlayer.id] });
@@ -1525,7 +1542,7 @@ function usePublish(scene: Scene) {
     if (!scene.participant_ids.includes(c.id)) {
       updateScene(scene.id, { participant_ids: [...scene.participant_ids, c.id] });
     }
-    addPost(scene.id, c.id, html, lock);
+    addPost(scene.id, c.id, html, lock, ownFormat);
     setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }), 50);
   };
 }
@@ -1552,7 +1569,8 @@ function DraftRow({
   const lastOfDraftScene =
     !!scene.draft && drafts.filter((d) => d.scene_id === scene.id).length <= 1;
   const c = character(draft.character_id);
-  const html = useMemo(() => ({ __html: postHtml(draft.content, scene.forum_format) }), [draft.content, scene.forum_format]);
+  const forum = isForum(scene, draft.forum_format);
+  const html = useMemo(() => ({ __html: postHtml(draft.content, forum) }), [draft.content, forum]);
   const script = useMemo(() => parseScript(draft.content), [draft.content]);
   const viewer = useScriptViewer(scene.id);
   if (!c) return null;
@@ -1593,7 +1611,7 @@ function DraftRow({
           {canPublish && (
             <button
               onClick={() => {
-                publish(c, draft.content);
+                publish(c, draft.content, undefined, draft.forum_format);
                 deleteDraft(draft.id);
               }}
               className="flex items-center gap-1.5 rounded-md border border-accent/70 bg-accent-soft px-3 py-1.5 text-[0.8125rem] text-text-primary"
@@ -1616,7 +1634,7 @@ function DraftRow({
             <ScriptView lines={script} viewer={viewer} />
           </div>
         ) : (
-          <div className={`${proseClass(scene)} min-w-0 flex-1 text-text-primary`} dangerouslySetInnerHTML={html} />
+          <div className={`${proseClass(forum)} min-w-0 flex-1 text-text-primary`} dangerouslySetInnerHTML={html} />
         )}
       </div>
     </div>
@@ -1650,6 +1668,9 @@ function ReplyBox({
   // Drehbuch-Format: Zeilen-Editor statt Fließtext. Die Szene gibt nur den Start vor,
   // jeder Post lässt sich umschalten (Szenen dürfen gemischt sein).
   const [script, setScript] = useState(() => (draft ? parseScript(draft.content) !== null : isScript(scene)));
+  // Ebenso Buch- oder Forum-Formatierung: leer = wie die Szene
+  const [ownFormat, setOwnFormat] = useState<boolean | null>(draft?.forum_format ?? null);
+  const forum = isForum(scene, ownFormat);
   const viewer = useScriptViewer(scene.id);
   const [lines, setLines] = useState<ScriptLine[]>(
     () => parseScript(draft?.content) ?? [{ k: "line", who: draft?.character_id ?? suggestedCharId, text: "" }],
@@ -1697,7 +1718,7 @@ function ReplyBox({
     const html = script ? serializeScript(lines) : (editorRef.current?.innerHTML ?? "");
     const text = script ? html : (editorRef.current?.textContent?.trim() ?? "");
     if (!activeChar || !text) return;
-    publish(activeChar, html, newLock.hiddenFrom.length > 0 ? newLock : undefined);
+    publish(activeChar, html, newLock.hiddenFrom.length > 0 ? newLock : undefined, ownFormat);
     if (draft) deleteDraft(draft.id);
     if (editorRef.current) editorRef.current.innerHTML = "";
     onClose();
@@ -1708,7 +1729,13 @@ function ReplyBox({
     const html = script ? serializeScript(lines) : (editorRef.current?.innerHTML ?? "");
     const text = script ? html : (editorRef.current?.textContent?.trim() ?? "");
     if (!activeChar || !text) return;
-    saveDraft(scene.id, activeChar.id, html, draft?.id);
+    saveDraft(
+      scene.id,
+      activeChar.id,
+      html,
+      draft?.id,
+      ownFormat !== (draft?.forum_format ?? null) ? ownFormat : undefined,
+    );
     onClose();
   }
 
@@ -1733,10 +1760,10 @@ function ReplyBox({
               </div>
             ) : (
               <div
-                className={`${proseClass(scene)} min-w-0 flex-1 text-text-primary`}
+                className={`${proseClass(forum)} min-w-0 flex-1 text-text-primary`}
                 dangerouslySetInnerHTML={{
                   __html:
-                    postHtml(preview, scene.forum_format) ||
+                    postHtml(preview, forum) ||
                     "<span style='opacity:.5'>(noch nichts geschrieben)</span>",
                 }}
               />
@@ -1775,16 +1802,22 @@ function ReplyBox({
           </div>
         </div>
         {/* Pro Post umschaltbar; der jeweils andere Text bleibt erhalten */}
-        <Toggle
-          checked={script}
-          onChange={(on) => {
-            setScript(on);
-            setPreview(null);
-          }}
-          className="mb-1"
-        >
-          Drehbuch
-        </Toggle>
+        <div className="mb-1 flex flex-wrap items-center gap-x-5 gap-y-2">
+          {!script && (
+            <Toggle checked={forum} onChange={(on) => setOwnFormat(ownForum(scene, on))}>
+              Forum-Formatierung
+            </Toggle>
+          )}
+          <Toggle
+            checked={script}
+            onChange={(on) => {
+              setScript(on);
+              setPreview(null);
+            }}
+          >
+            Drehbuch
+          </Toggle>
+        </div>
       </div>
       {activeChar && !scene.participant_ids.includes(activeChar.id) && (
         <div className="-mt-2 mb-3 text-[0.8125rem] text-accent">steigt neu in die Szene ein</div>
@@ -1807,7 +1840,7 @@ function ReplyBox({
           lang="de"
           spellCheck
           data-placeholder={`Schreibe als ${activeChar?.name}…`}
-          className={`reply-editor ${proseClass(scene)} min-h-[160px] w-full rounded-md border border-border-subtle bg-bg-primary px-4 py-3 text-[0.9375rem] leading-[1.9] text-text-primary outline-none focus:border-white/20`}
+          className={`reply-editor ${proseClass(forum)} min-h-[160px] w-full rounded-md border border-border-subtle bg-bg-primary px-4 py-3 text-[0.9375rem] leading-[1.9] text-text-primary outline-none focus:border-white/20`}
         />
       </div>
 

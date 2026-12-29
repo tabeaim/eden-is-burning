@@ -202,10 +202,10 @@ export function SceneEditPanel({
         <span className="text-text-tertiary">– Standard beim Schreiben, pro Post umschaltbar</span>
       </Toggle>
 
-      {/* Buch-Formatierung aus: gilt für alle Fließtext-Posts der Szene */}
+      {/* Buch-Formatierung aus: Standard für alle Fließtext-Posts ohne eigene Wahl */}
       <Toggle checked={forum} onChange={setForum}>
         Forum-Formatierung{" "}
-        <span className="text-text-tertiary">– ohne Einzüge und Blocksatz, Umbrüche wie getippt</span>
+        <span className="text-text-tertiary">– ohne Einzüge und Blocksatz; Standard der Szene, pro Post umschaltbar</span>
       </Toggle>
 
       <Toggle checked={au} onChange={setAu}>

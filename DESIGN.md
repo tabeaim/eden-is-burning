@@ -230,6 +230,8 @@ einzeln gelistet; die Oberszene hat einen eigenen Titel für alles
   `renderNovel`). An: alle Fließtext-Posts der Szene linksbündig, Zeilen und
   Leerzeilen wie getippt (`renderForum`, `.prose-forum`), auch in Vorschau, Editor
   und Download. Drehbuch-Posts bleiben unberührt; neue Chapters übernehmen den Wert.
+  Die Szene gibt nur den Standard vor: Antwortfeld und „Post bearbeiten" haben
+  denselben Schalter (`post.forum_format`, leer = wie die Szene).
 - **Text-Editoren der Szenen** (Antwortfeld, Post bearbeiten) nutzen
   `useProseEditor` (`lib/editor.ts`): deutsche Typografie beim Tippen („…",
   ‚…', Apostroph, `--` → –, `...` → …) und Einfügen aus Schreibprogrammen, bei
