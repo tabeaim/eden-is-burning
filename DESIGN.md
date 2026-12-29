@@ -224,6 +224,12 @@ einzeln gelistet; die Oberszene hat einen eigenen Titel für alles
   etwas größer als der Standardtext. Im dunklen Stil gedämpftes, warmes Grau
   `#cecac2` (≈ 12:1) statt der fast weißen Textfarbe: sehr helle Schrift
   „strahlt" auf Schwarz und ermüdet bei langen Posts. Kursives ist gleich hell.
+- **Forum-Formatierung** (`scene.forum_format`,
+  `supabase/schema-scene-forum-format.sql`): Schalter beim Erstellen und Bearbeiten
+  einer Szene. Standard ist aus = Roman-Satz (Einzüge, Blocksatz, Silbentrennung,
+  `renderNovel`). An: alle Fließtext-Posts der Szene linksbündig, Zeilen und
+  Leerzeilen wie getippt (`renderForum`, `.prose-forum`), auch in Vorschau, Editor
+  und Download. Drehbuch-Posts bleiben unberührt; neue Chapters übernehmen den Wert.
 - **Text-Editoren der Szenen** (Antwortfeld, Post bearbeiten) nutzen
   `useProseEditor` (`lib/editor.ts`): deutsche Typografie beim Tippen („…",
   ‚…', Apostroph, `--` → –, `...` → …) und Einfügen aus Schreibprogrammen, bei

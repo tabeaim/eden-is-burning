@@ -314,6 +314,15 @@ html[data-theme="light"] ::-webkit-scrollbar-thumb {
   color: var(--text-tertiary);
 }
 
+/* Szene ohne Buch-Formatierung (`forum_format`, siehe renderForum in lib/format.ts):
+   linksbündig und ohne Silbentrennung, wie ein Forum-Post */
+.prose-serif.prose-forum {
+  text-align: left;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+  hanging-punctuation: none;
+}
+
 .prose-serif em {
   font-style: italic;
   color: var(--text-secondary);

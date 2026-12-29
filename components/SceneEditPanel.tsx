@@ -71,6 +71,7 @@ export function SceneEditPanel({
   const [auName, setAuName] = useState(scene.au_name ?? "");
   const [headerUrl, setHeaderUrl] = useState(scene.header_url ?? "");
   const [script, setScript] = useState(scene.format === "script");
+  const [forum, setForum] = useState(Boolean(scene.forum_format));
   const [selected, setSelected] = useState<string[]>(scene.participant_ids);
 
   const myChars = currentPlayer ? charactersOf(currentPlayer.id) : [];
@@ -99,6 +100,8 @@ export function SceneEditPanel({
       header_url: headerUrl || null,
       // Format nur anfassen, wenn es sich ändert (Spalte: schema-scene-format.sql)
       ...(script !== (scene.format === "script") ? { format: script ? ("script" as const) : null } : {}),
+      // ebenso (Spalte: schema-scene-forum-format.sql)
+      ...(forum !== Boolean(scene.forum_format) ? { forum_format: forum } : {}),
       participant_ids: selected,
       summary: summary.trim() || null,
     });
@@ -197,6 +200,12 @@ export function SceneEditPanel({
       <Toggle checked={script} onChange={setScript}>
         Drehbuch-Format{" "}
         <span className="text-text-tertiary">– Standard beim Schreiben, pro Post umschaltbar</span>
+      </Toggle>
+
+      {/* Buch-Formatierung aus: gilt für alle Fließtext-Posts der Szene */}
+      <Toggle checked={forum} onChange={setForum}>
+        Forum-Formatierung{" "}
+        <span className="text-text-tertiary">– ohne Einzüge und Blocksatz, Umbrüche wie getippt</span>
       </Toggle>
 
       <Toggle checked={au} onChange={setAu}>

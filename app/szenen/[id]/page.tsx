@@ -38,6 +38,10 @@ import { RichText } from "@/components/RichText";
 import { SceneDownload } from "@/components/SceneDownload";
 import { postBlocks, type ExportDoc } from "@/lib/sceneExport";
 
+// Klassen des Fließtexts: Roman-Satz oder – pro Szene abschaltbar – wie im Forum
+const proseClass = (scene: Pick<Scene, "forum_format">) =>
+  scene.forum_format ? "prose-serif prose-forum" : "prose-serif";
+
 function focusReplyEditor() {
   const el = document.getElementById("reply-box");
   el?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -45,14 +49,15 @@ function focusReplyEditor() {
 }
 
 // Text eines Posts als HTML, in dem die Suche zählt – dieselbe Aufbereitung wie
-// in der Anzeige. Je Post nur einmal berechnet.
-const searchCache = new WeakMap<Post, string[]>();
-function searchableHtml(post: Post): string[] {
-  let parts = searchCache.get(post);
+// in der Anzeige. Je Post (und Formatierung der Szene) nur einmal berechnet.
+const searchCache = { novel: new WeakMap<Post, string[]>(), forum: new WeakMap<Post, string[]>() };
+function searchableHtml(post: Post, forum: boolean): string[] {
+  const cache = forum ? searchCache.forum : searchCache.novel;
+  let parts = cache.get(post);
   if (!parts) {
     const script = parseScript(post.content);
-    parts = script ? script.map((l) => signatureHtml(l.text)) : [postHtml(post.content)];
-    searchCache.set(post, parts);
+    parts = script ? script.map((l) => signatureHtml(l.text)) : [postHtml(post.content, forum)];
+    cache.set(post, parts);
   }
   return parts;
 }
@@ -225,6 +230,7 @@ export default function ScenePage({
         author: characterHere(p.character_id)?.name ?? "Unbekannt",
         blocks: postBlocks(p.content, {
           hidden: p.hidden,
+          forum: s.forum_format,
           speaker: (who, name) => (who && characterHere(who)?.name) || name?.trim() || "Jemand",
         }),
       })),
@@ -281,15 +287,16 @@ export default function ScenePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene?.id, posts.length, postsLoading]);
 
+  const forum = Boolean(scene?.forum_format);
   const hits = useMemo(
     () =>
       searchTerm.trim() && !postsLoading
         ? posts.flatMap((p) => {
-            const n = searchableHtml(p).reduce((sum, html) => sum + countHits(html, searchTerm), 0);
+            const n = searchableHtml(p, forum).reduce((sum, html) => sum + countHits(html, searchTerm), 0);
             return Array.from({ length: n }, (_, i) => ({ postId: p.id, n: i }));
           })
         : [],
-    [posts, searchTerm, postsLoading],
+    [posts, searchTerm, postsLoading, forum],
   );
   const hitIndex = currentHit
     ? hits.findIndex((h) => h.postId === currentHit.postId && h.n === currentHit.n)
@@ -1214,8 +1221,8 @@ function PostRow({
   // Gleiches Objekt über Renderings hinweg: React fasst das HTML dann nicht an und
   // die Textauswahl geht beim Einblenden des Zitat-Knopfs nicht verloren.
   const html = useMemo(
-    () => ({ __html: highlightTerm(postHtml(post.content), term ?? "") }),
-    [post.content, term],
+    () => ({ __html: highlightTerm(postHtml(post.content, scene.forum_format), term ?? "") }),
+    [post.content, scene.forum_format, term],
   );
   const card = <SceneCharacterCard character={character} player={player} at={at} />;
   if (post.hidden) {
@@ -1251,9 +1258,9 @@ function PostRow({
             <ScriptView lines={parseScript(serializeScript(editLines)) ?? []} viewer={viewer} />
           ) : (
             <div
-              className="prose-serif text-text-primary"
+              className={`${proseClass(scene)} text-text-primary`}
               dangerouslySetInnerHTML={{
-                __html: postHtml(editPreview) || "<span style='opacity:.5'>(noch nichts geschrieben)</span>",
+                __html: postHtml(editPreview, scene.forum_format) || "<span style='opacity:.5'>(noch nichts geschrieben)</span>",
               }}
             />
           )}
@@ -1302,7 +1309,7 @@ function PostRow({
           suppressContentEditableWarning
           lang="de"
           spellCheck
-          className="reply-editor prose-serif w-full min-h-[120px] rounded-md border border-border-subtle bg-bg-primary px-4 py-3 text-text-primary outline-none focus:border-white/20"
+          className={`reply-editor ${proseClass(scene)} w-full min-h-[120px] rounded-md border border-border-subtle bg-bg-primary px-4 py-3 text-text-primary outline-none focus:border-white/20`}
         />
       </div>
       {!splitting && (
@@ -1363,7 +1370,7 @@ function PostRow({
       ) : (
         <div
           ref={proseRef}
-          className="prose-serif text-text-primary"
+          className={`${proseClass(scene)} text-text-primary`}
           dangerouslySetInnerHTML={html}
         />
       )}
@@ -1545,7 +1552,7 @@ function DraftRow({
   const lastOfDraftScene =
     !!scene.draft && drafts.filter((d) => d.scene_id === scene.id).length <= 1;
   const c = character(draft.character_id);
-  const html = useMemo(() => ({ __html: postHtml(draft.content) }), [draft.content]);
+  const html = useMemo(() => ({ __html: postHtml(draft.content, scene.forum_format) }), [draft.content, scene.forum_format]);
   const script = useMemo(() => parseScript(draft.content), [draft.content]);
   const viewer = useScriptViewer(scene.id);
   if (!c) return null;
@@ -1609,7 +1616,7 @@ function DraftRow({
             <ScriptView lines={script} viewer={viewer} />
           </div>
         ) : (
-          <div className="prose-serif min-w-0 flex-1 text-text-primary" dangerouslySetInnerHTML={html} />
+          <div className={`${proseClass(scene)} min-w-0 flex-1 text-text-primary`} dangerouslySetInnerHTML={html} />
         )}
       </div>
     </div>
@@ -1726,10 +1733,10 @@ function ReplyBox({
               </div>
             ) : (
               <div
-                className="prose-serif min-w-0 flex-1 text-text-primary"
+                className={`${proseClass(scene)} min-w-0 flex-1 text-text-primary`}
                 dangerouslySetInnerHTML={{
                   __html:
-                    postHtml(preview) ||
+                    postHtml(preview, scene.forum_format) ||
                     "<span style='opacity:.5'>(noch nichts geschrieben)</span>",
                 }}
               />
@@ -1800,7 +1807,7 @@ function ReplyBox({
           lang="de"
           spellCheck
           data-placeholder={`Schreibe als ${activeChar?.name}…`}
-          className="reply-editor prose-serif min-h-[160px] w-full rounded-md border border-border-subtle bg-bg-primary px-4 py-3 text-[0.9375rem] leading-[1.9] text-text-primary outline-none focus:border-white/20"
+          className={`reply-editor ${proseClass(scene)} min-h-[160px] w-full rounded-md border border-border-subtle bg-bg-primary px-4 py-3 text-[0.9375rem] leading-[1.9] text-text-primary outline-none focus:border-white/20`}
         />
       </div>
 

@@ -283,6 +283,61 @@ export function renderNovel(content: string): string {
   return renderPost(out);
 }
 
+// Szenentext wie in einem Forum-Post (Szenen mit `forum_format`): jede Zeile und
+// jede Leerzeile steht so da, wie sie getippt wurde – ohne Einzüge, und Zeilen wie
+// „***" bleiben einfach Text.
+export function renderForum(content: string): string {
+  // 1. In Zeilen zerlegen. Der Editor speichert Zeilen als <div>/<p> ohne Attribute,
+  //    leere als <div><br></div>; Blöcke mit Attributen (Ausrichtung …) bleiben stehen.
+  const hasContent = (s: string) =>
+    /<img/i.test(s) || !!s.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
+  const lines: string[] = [];
+  let cur = "";
+  const endLine = () => {
+    lines.push(cur);
+    cur = "";
+  };
+  const plainBlock: boolean[] = []; // offene <div>/<p>: ohne Attribute?
+  for (const seg of content.split(/(<[^>]+>)/)) {
+    const tag = seg.match(/^<(\/?)(br|div|p)\b([^>]*)>$/i);
+    if (!tag) {
+      cur += seg;
+      continue;
+    }
+    if (tag[2].toLowerCase() === "br") {
+      endLine();
+      continue;
+    }
+    if (!tag[1]) plainBlock.push(!tag[3].trim());
+    const plain = tag[1] ? (plainBlock.pop() ?? true) : plainBlock[plainBlock.length - 1];
+    if (!plain) cur += seg;
+    else if (hasContent(cur)) endLine();
+  }
+  if (cur) endLine();
+
+  // 2. Getipptes HTML umsetzen und die Zeilen wieder verbinden. Vor und nach
+  //    Block-Tags bricht der Browser selbst um – dort kein zusätzliches <br>.
+  const out = lines.map((line) => {
+    const html = decodeTypedHtml(line);
+    // „***" schützen, sonst macht renderPost aus dem Text dazwischen Kursivschrift
+    return SCENE_BREAK.test(html.replace(/<[^>]+>/g, "")) ? html.replace(/\*/g, "&#42;") : html;
+  });
+  const isEmpty = (s: string) => !hasContent(s) && !/<[^>]+>/.test(s);
+  while (out.length && isEmpty(out[0])) out.shift();
+  while (out.length && isEmpty(out[out.length - 1])) out.pop();
+  let html = "";
+  out.forEach((line, i) => {
+    if (i > 0) {
+      const prev = out[i - 1];
+      const afterBlock = BLOCK_TAG.test(prev.match(/(<[^>]+>)\s*$/)?.[1] ?? "");
+      const beforeBlock = !isEmpty(prev) && BLOCK_TAG.test(line.match(/^\s*(<[^>]+>)/)?.[1] ?? "");
+      if (!afterBlock && !beforeBlock) html += "<br>";
+    }
+    html += line;
+  });
+  return renderPost(html);
+}
+
 export { escapeHtml };
 
 export function placeholderImg(seed: string, w = 400, h = 600) {

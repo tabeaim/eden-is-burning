@@ -2168,6 +2168,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         au: scene.au ?? false,
         ...(scene.au && scene.au_name ? { au_name: scene.au_name } : {}),
         ...(scene.format === "script" ? { format: "script" as const } : {}),
+        ...(scene.forum_format ? { forum_format: true } : {}),
         participant_ids: scene.participant_ids,
         summary: null,
       });

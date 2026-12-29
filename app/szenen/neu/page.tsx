@@ -68,6 +68,8 @@ export default function NewScenePage() {
   const [firstCharId, setFirstCharId] = useState<string | null>(null);
   // Drehbuch-Format: Posts aus Regie- und Dialogzeilen statt Fließtext
   const [script, setScript] = useState(false);
+  // Forum-Formatierung: Fließtext-Posts ohne Einzüge und Blocksatz
+  const [forum, setForum] = useState(false);
   const [firstLines, setFirstLines] = useState<ScriptLine[]>([]);
   const firstContent = script ? serializeScript(firstLines) : firstPost.trim();
 
@@ -99,6 +101,7 @@ export default function NewScenePage() {
     setAu(Boolean(source.au));
     setAuName(source.au_name ?? "");
     setScript(source.format === "script");
+    setForum(Boolean(source.forum_format));
     setSelected(source.participant_ids);
   }, [source, prefilled]);
 
@@ -153,6 +156,8 @@ export default function NewScenePage() {
       ...(asDraft ? { draft: true } : {}),
       // nur mitschicken, wenn gewählt – die Spalte kommt mit schema-scene-format.sql
       ...(script ? { format: "script" as const } : {}),
+      // ebenso (schema-scene-forum-format.sql)
+      ...(forum ? { forum_format: true } : {}),
     });
     if (asDraft) saveDraft(id, firstChar, firstContent);
     else addPost(id, firstChar, firstContent);
@@ -221,6 +226,11 @@ export default function NewScenePage() {
 
         <Toggle checked={script} onChange={setScript}>
           Drehbuch-Format
+        </Toggle>
+
+        <Toggle checked={forum} onChange={setForum}>
+          Forum-Formatierung{" "}
+          <span className="text-text-tertiary">– ohne Einzüge und Blocksatz, Umbrüche wie getippt</span>
         </Toggle>
 
         {!phone && (

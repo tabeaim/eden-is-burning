@@ -1,4 +1,4 @@
-import { decodeTypedHtml, escapeHtml, renderNovel } from "./format";
+import { decodeTypedHtml, escapeHtml, renderForum, renderNovel } from "./format";
 
 // Von Hand geschriebenes HTML (Text-Signatur) entschärfen: nur gestaltende Tags
 // und Attribute bleiben, Skripte, Einbettungen und Event-Handler fallen weg.
@@ -99,10 +99,10 @@ export function plainText(input: string | null | undefined): string {
 }
 
 // Szenen-Post als HTML: Roman-Satz (renderNovel), im Editor getipptes HTML wird
-// umgesetzt und wie die Signatur entschärft. Ohne Browser (Server) bleibt es beim
-// Roman-Satz.
-export function postHtml(content: string | null | undefined): string {
-  const html = renderNovel(content ?? "");
+// umgesetzt und wie die Signatur entschärft. `forum` = Szene ohne Buch-Formatierung
+// (renderForum). Ohne Browser (Server) entfällt das Entschärfen.
+export function postHtml(content: string | null | undefined, forum = false): string {
+  const html = forum ? renderForum(content ?? "") : renderNovel(content ?? "");
   if (!html || typeof DOMParser === "undefined") return html;
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
   clean(doc.body);

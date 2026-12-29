@@ -305,6 +305,9 @@ export interface Scene {
   // lib/script.ts); sonst normaler Fließtext. Nur der Start beim Schreiben – jeder Post
   // erkennt sein Format selbst, Szenen dürfen gemischt sein.
   format?: "script" | null;
+  // Fließtext-Posts wie in einem Forum statt im Roman-Satz: Umbrüche wie getippt,
+  // ohne Einzüge und Blocksatz (schema-scene-forum-format.sql)
+  forum_format?: boolean;
   // Alter Schalter „Versionen erlauben“ (schema-scene-versions.sql) – wird nicht
   // mehr ausgewertet, Szenen-Versionen sind immer erlaubt
   versions?: boolean;

@@ -144,11 +144,15 @@ function mergeRuns(runs: Run[]): Run[] {
 // Ein Post → Absätze. Drehbuch-Posts: „(Regie)" kursiv, Dialog als „Name (Klang): Text".
 export function postBlocks(
   content: string,
-  opts: { hidden?: boolean; speaker: (id: string | null | undefined, name: string | null | undefined) => string },
+  opts: { hidden?: boolean; forum?: boolean; speaker: (id: string | null | undefined, name: string | null | undefined) => string },
 ): Block[] {
   if (opts.hidden) return [{ k: "p", runs: [{ text: "[Versteckter Inhalt]", ...plain(), i: true }], indent: false }];
   const script = parseScript(content);
-  if (!script) return htmlToBlocks(postHtml(content));
+  if (!script) {
+    const blocks = htmlToBlocks(postHtml(content, opts.forum));
+    // Szene ohne Buch-Formatierung: auch in der Datei keine Einzüge
+    return opts.forum ? blocks.map((b) => (b.k === "p" ? { ...b, indent: false } : b)) : blocks;
+  }
   const out: Block[] = [];
   for (const l of script) {
     const runs = htmlToBlocks(signatureHtml(l.text)).flatMap((b, i) =>
