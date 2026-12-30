@@ -42,16 +42,18 @@ function Go({
 // Inhalt des Startbildschirms (gehört in einen `PhoneFrame`): angedeutete Apps und
 // unten im Dock die echten – Telefon, Kontakte, Nachrichten und (wenn aktiviert)
 // Captic. Beim Burner Phone stattdessen das Menü eines Tastenhandys.
-// `readOnly` (Charakterprofil): nichts führt irgendwohin, nur die Kontakte lassen
-// sich über `onOpenContacts` ansehen.
+// `readOnly` (fremde Handys): nichts führt irgendwohin, nur Anrufliste und Kontakte
+// lassen sich über `onOpenCalls` / `onOpenContacts` ansehen.
 export function PhoneHome({
   character,
   readOnly = false,
+  onOpenCalls,
   onOpenContacts,
   onOpenApp,
 }: {
   character: Character;
   readOnly?: boolean;
+  onOpenCalls?: () => void;
   onOpenContacts?: () => void;
   // nur ansehen (fremdes Handy): Notizen und Fotos lassen sich trotzdem öffnen
   onOpenApp?: (key: "notizen" | "fotos") => void;
@@ -85,7 +87,7 @@ export function PhoneHome({
           <span>✉ Nachrichten</span>
           <span>{unread > 0 ? `${unread} neu` : "›"}</span>
         </Go>
-        <Go readOnly={readOnly} href="/handy/telefon" className={item}>
+        <Go readOnly={readOnly} href="/handy/telefon" onClick={onOpenCalls} className={item}>
           <span>☎ Anrufliste</span>
           <span>{ringing > 0 ? `${ringing} klingelt` : "›"}</span>
         </Go>
@@ -141,7 +143,7 @@ export function PhoneHome({
 
       {/* Dock: die echten Apps */}
       <div className="flex justify-center rounded-[1.75rem] bg-[var(--phone-dock)] px-1 pb-2 pt-3 backdrop-blur-md">
-        <Go readOnly={readOnly} href="/handy/telefon">
+        <Go readOnly={readOnly} href="/handy/telefon" onClick={onOpenCalls}>
           <AppIcon label="Telefon" bg="linear-gradient(#5fd66b, #2aa63a)" badge={ringing}>
             <span className={ringing > 0 ? "phone-ring" : ""}>📞</span>
           </AppIcon>

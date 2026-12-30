@@ -1,24 +1,37 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { Character } from "@/lib/types";
+import { useStore } from "@/lib/store";
 import { resolvePhone } from "@/lib/phone";
 import { Icon } from "@/components/Icon";
+import { CallEntry, VoicemailDialog, callRow, phoneCalls } from "./CallLog";
 import { ContactList } from "./ContactList";
 import { PhoneFrame } from "./PhoneFrame";
 import { PhoneHome } from "./PhoneHome";
 import { RichText } from "@/components/RichText";
 import { plainText } from "@/lib/html";
 
-type View = "home" | "contacts" | "notizen" | "fotos";
-const TITLES: Record<Exclude<View, "home">, string> = { contacts: "Kontakte", notizen: "Notizen", fotos: "Fotos" };
+type View = "home" | "calls" | "contacts" | "notizen" | "fotos";
+const TITLES: Record<Exclude<View, "home">, string> = {
+  calls: "Anrufliste",
+  contacts: "Kontakte",
+  notizen: "Notizen",
+  fotos: "Fotos",
+};
 
 // Das Handy eines Charakters zum Ansehen (Charakterprofil, „Andere Handys"): sein
-// Look, sein Startbildschirm, Kontakte, Notizen und Fotos – ohne Bearbeiten.
+// Look, sein Startbildschirm, Anrufliste (mit Mailbox), Kontakte, Notizen und Fotos –
+// ohne Bearbeiten.
 export function PhonePreview({ character }: { character: Character }) {
+  const { calls, scenes } = useStore();
   const [view, setView] = useState<View>("home");
   const [note, setNote] = useState<string | null>(null);
   const [photo, setPhoto] = useState<number | null>(null);
+  const [heardId, setHeardId] = useState<string | null>(null);
+  const log = phoneCalls(calls, character);
+  const heard = log.find((c) => c.id === heardId);
   const burner = resolvePhone(character).burner;
   const notes = character.phone?.notes ?? [];
   const photos = character.phone?.photos ?? [];
@@ -36,6 +49,7 @@ export function PhonePreview({ character }: { character: Character }) {
         <PhoneHome
           character={character}
           readOnly
+          onOpenCalls={() => setView("calls")}
           onOpenContacts={() => setView("contacts")}
           onOpenApp={(key) => setView(key)}
         />
@@ -48,6 +62,34 @@ export function PhonePreview({ character }: { character: Character }) {
             <div className="text-[1.1875rem] font-bold leading-tight text-text-primary">{TITLES[view]}</div>
           </div>
           <div className="relative min-h-0 flex-1 overflow-y-auto">
+            {view === "calls" &&
+              (log.length === 0
+                ? empty("Keine Anrufe.")
+                : log.map((c) => {
+                    const scene = c.scene_id ? scenes.find((s) => s.id === c.scene_id) : undefined;
+                    const body = <CallEntry owner={character} call={c} hasScene={!!scene} />;
+                    if (scene)
+                      return (
+                        <Link key={c.id} href={`/szenen/${scene.id}`} className={`${callRow} hover:bg-white/[0.03]`}>
+                          {body}
+                        </Link>
+                      );
+                    return c.voicemail ? (
+                      <button
+                        key={c.id}
+                        onClick={() => setHeardId(c.id)}
+                        title="Mailbox-Nachricht anhören"
+                        className={`${callRow} hover:bg-white/[0.03]`}
+                      >
+                        {body}
+                      </button>
+                    ) : (
+                      <div key={c.id} className={callRow}>
+                        {body}
+                      </div>
+                    );
+                  }))}
+
             {view === "contacts" && <ContactList owner={character} />}
 
             {view === "notizen" &&
@@ -92,6 +134,10 @@ export function PhonePreview({ character }: { character: Character }) {
                 </div>
               ))}
           </div>
+
+          {view === "calls" && heard?.voicemail && (
+            <VoicemailDialog owner={character} call={heard} onClose={() => setHeardId(null)} />
+          )}
 
           {/* Großansicht eines Fotos: ‹ › blättern, Bildunterschrift darunter */}
           {view === "fotos" && photo !== null && photos[photo] && (

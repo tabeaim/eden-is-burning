@@ -757,8 +757,8 @@ Plattform: kein Banner, kein Seitentitel (`bare` in `components/AppShell.tsx`).
   (`SMS_TO_KEY`) und „Anrufen" (`CALL_TO_KEY` öffnet den Anruf-Dialog) aus dem
   eigenen Handy. Kein eigener Captic-Knopf – Captic öffnet man über die App im Gerät.
 - **Handy im Charakterprofil** (Reiter „Handy", `PhonePreview`): Look,
-  Startbildschirm und Kontaktliste nur zum Ansehen (`PhoneFrame preview`,
-  `PhoneHome readOnly`) – nichts führt irgendwohin, nichts ist bearbeitbar.
+  Startbildschirm, Anrufliste und Kontaktliste nur zum Ansehen (`PhoneFrame preview`,
+  `PhoneHome readOnly`) – nichts ist bearbeitbar, nur Telefonszenen sind verlinkt.
 - **Eingehender Anruf zuerst:** „Handy" im Seitenmenü öffnet das Handy des
   gerade angerufenen Charakters, die Anruf-Karte liegt über dem Startbildschirm.
   „Später reagieren" (nur Text) stellt sie zurück – der Anruf klingelt weiter und
@@ -807,7 +807,8 @@ Plattform: kein Banner, kein Seitentitel (`bare` in `components/AppShell.tsx`).
   Beides liegt im Handy des Charakters (`characters.phone`) – keine eigene Tabelle.
   Das Fotos-Icon auf dem Startbildschirm zeigt das neueste Foto. Fremde Handys
   (`PhonePreview`: Charakterprofil, „Andere Handys") zeigen Notizen und Fotos
-  zum Ansehen, ohne Bearbeiten.
+  zum Ansehen, ohne Bearbeiten, ebenso die Anrufliste: Einträge führen zur Szene
+  bzw. öffnen die Mailbox-Nachricht (für alle lesbar).
 - **Captic** (`/handy/captic`, `components/phone/captic/`, `lib/captic.ts`):
   fiktives Foto-Netzwerk, immer aus Sicht des Charakters, dessen Handy man in der
   Hand hat. Leiste unten: Feed · Entdecken · Neuer Beitrag · Mein Profil; die

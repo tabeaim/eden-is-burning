@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Character, PhoneCall } from "@/lib/types";
-import { formatInplayDateShort } from "@/lib/format";
 import { DatePicker } from "@/components/DatePicker";
 import { Icon } from "@/components/Icon";
 import {
@@ -27,12 +26,9 @@ import {
 import { Sheet, SheetButton, SheetList } from "@/components/phone/Sheet";
 import { useLongPress } from "@/components/phone/useLongPress";
 import { CALL_TO_KEY, MAILBOX_KEY, SMS_TO_KEY } from "@/lib/phone";
-import { RichText } from "@/components/RichText";
-import { plainText } from "@/lib/html";
+import { CallEntry, VoicemailDialog, callRow, dialogBox, dialogWrap, phoneCalls } from "@/components/phone/CallLog";
 
 const first = (c: Character | undefined) => c?.name.split(" ")[0] ?? "?";
-const when = (c: Pick<PhoneCall, "inplay_date" | "inplay_time">) =>
-  [formatInplayDateShort(c.inplay_date), c.inplay_time].filter(Boolean).join(", ");
 
 // Telefon-App: Anrufliste (/handy/telefon) und Kontakte (/handy/kontakte). Aus den
 // Kontakten klingelt man einen Charakter an (der nimmt an oder lehnt ab) oder
@@ -83,9 +79,7 @@ export function PhoneApp({ initialView }: { initialView: "log" | "contacts" }) {
   }
 
   const hidden = me.phone?.hidden_calls ?? [];
-  const myCalls = calls
-    .filter((c) => (c.caller_id === me.id || c.callee_id === me.id) && !hidden.includes(c.id))
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const myCalls = phoneCalls(calls, me);
   const ringing = myCalls.filter((c) => c.status === "ringing" && c.callee_id === me.id);
   const log = myCalls.filter((c) => !ringing.includes(c));
   const mailboxCall = calls.find((c) => c.id === mailboxFor && c.caller_id === me.id && c.status === "declined");
@@ -151,51 +145,9 @@ export function PhoneApp({ initialView }: { initialView: "log" | "contacts" }) {
             )}
             {log.map((c) => {
               const outgoing = c.caller_id === me.id;
-              const other = character(outgoing ? c.callee_id : c.caller_id);
               const scene = c.scene_id ? scenes.find((s) => s.id === c.scene_id) : undefined;
-              const status =
-                c.status === "accepted"
-                  ? "angenommen"
-                  : c.status === "declined"
-                    ? "abgelehnt"
-                    : c.status === "cancelled"
-                      ? outgoing
-                        ? "abgebrochen"
-                        : "verpasst"
-                      : "klingelt …";
-              // abgelehnt und verpasst stehen rot in der Liste
-              const missed = c.status === "declined" || (c.status === "cancelled" && !outgoing);
-              const body = (
-                <>
-                  {other && <ContactAvatar owner={me} character={other} size={44} />}
-                  <span className="min-w-0 flex-1 border-b border-border-subtle pb-2.5">
-                    <span className="flex items-baseline gap-2">
-                      <span
-                        className={`min-w-0 flex-1 truncate text-[0.9375rem] font-semibold ${
-                          missed ? "text-red-300" : "text-text-primary"
-                        }`}
-                      >
-                        {contactName(me, other)}
-                      </span>
-                      <span className="shrink-0 text-[0.75rem] text-text-tertiary">{when(c)}</span>
-                    </span>
-                    <span className="mt-0.5 flex items-center gap-2 text-[0.8125rem] text-text-tertiary">
-                      <span className="min-w-0 flex-1 truncate">
-                        {outgoing ? "↗ ausgehend" : "↙ eingehend"} · {status}
-                      </span>
-                      {scene && <span className="shrink-0 text-accent">Zur Szene ›</span>}
-                      {canLeave(c) && !c.voicemail && <span className="shrink-0 text-accent">Mailbox ›</span>}
-                    </span>
-                    {/* auf die Mailbox gesprochen: eine Zeile, antippen zeigt alles */}
-                    {c.voicemail && (
-                      <span className="mt-0.5 block truncate text-[0.8125rem] text-text-secondary">
-                        „{plainText(c.voicemail)}“
-                      </span>
-                    )}
-                  </span>
-                </>
-              );
-              const cls = "flex w-full items-center gap-3 px-3 py-2.5 text-left";
+              const body = <CallEntry owner={me} call={c} hasScene={!!scene} canLeave={canLeave(c)} />;
+              const cls = callRow;
               return (
                 // Rechtsklick oder langes Drücken auf einen Eintrag: abbrechen (eigener
                 // klingelnder Anruf) / zurückrufen (nicht angenommen) / löschen
@@ -384,36 +336,7 @@ export function PhoneApp({ initialView }: { initialView: "log" | "contacts" }) {
         />
       )}
 
-      {heard?.voicemail && (
-        <div className={dialogWrap} onClick={() => setHeardId(null)}>
-          <div onClick={(e) => e.stopPropagation()} className={dialogBox}>
-            <div className="flex items-center gap-3">
-              {character(heard.caller_id) && (
-                <ContactAvatar owner={me} character={character(heard.caller_id)!} size={48} />
-              )}
-              <div className="min-w-0">
-                <div className="truncate text-[1rem] font-semibold text-text-primary">
-                  {heard.caller_id === me.id
-                    ? `An ${contactName(me, character(heard.callee_id))}`
-                    : contactName(me, character(heard.caller_id))}
-                </div>
-                <div className="text-[0.8125rem] text-text-tertiary">Mailbox · {when(heard)}</div>
-              </div>
-            </div>
-            <p className="mt-3 whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed text-text-primary">
-              „<RichText inline html={heard.voicemail ?? ""} />“
-            </p>
-            <div className="mt-4 flex justify-end">
-              <button
-                onClick={() => setHeardId(null)}
-                className="px-2 text-[0.8125rem] text-text-tertiary hover:text-text-primary"
-              >
-                Schließen
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {heard?.voicemail && <VoicemailDialog owner={me} call={heard} onClose={() => setHeardId(null)} />}
 
       {sceneFor ? (
         <PhoneSceneDialog call={sceneFor} onClose={() => setSceneFor(null)} />
@@ -423,9 +346,6 @@ export function PhoneApp({ initialView }: { initialView: "log" | "contacts" }) {
     </PhoneFrame>
   );
 }
-
-const dialogWrap = "absolute inset-0 z-20 overflow-y-auto bg-black/55 p-3 pt-12";
-const dialogBox = "rounded-2xl border border-border-subtle bg-bg-surface-2 p-4";
 
 // Auf die Mailbox sprechen (textbasiert): nach einem abgelehnten Anruf. Die
 // Nachricht steht danach bei beiden in der Anrufliste.
