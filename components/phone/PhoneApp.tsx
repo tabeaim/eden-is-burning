@@ -26,7 +26,7 @@ import {
 } from "@/components/phone/PhoneFrame";
 import { Sheet, SheetButton, SheetList } from "@/components/phone/Sheet";
 import { useLongPress } from "@/components/phone/useLongPress";
-import { CALL_TO_KEY, MAILBOX_KEY, SMS_TO_KEY, VOICEMAIL_MAX } from "@/lib/phone";
+import { CALL_TO_KEY, MAILBOX_KEY, SMS_TO_KEY } from "@/lib/phone";
 import { RichText } from "@/components/RichText";
 import { plainText } from "@/lib/html";
 
@@ -454,16 +454,12 @@ function MailboxDialog({
         </div>
         <textarea
           value={text}
-          onChange={(e) => setText(e.target.value.slice(0, VOICEMAIL_MAX))}
-          maxLength={VOICEMAIL_MAX}
+          onChange={(e) => setText(e.target.value)}
           rows={5}
           autoFocus
           placeholder="Was sagt dein Charakter?"
           className="mt-3 w-full resize-none rounded-md border border-border-subtle bg-bg-primary px-3 py-2 text-[16px] text-text-primary outline-none focus:border-white/20 sm:text-[0.875rem]"
         />
-        <div className="mt-1 text-right text-[0.75rem] text-text-tertiary">
-          {text.length} / {VOICEMAIL_MAX}
-        </div>
         <div className="mt-3 flex items-center justify-end gap-3">
           <button onClick={onCancel} className="px-2 text-[0.8125rem] text-text-tertiary hover:text-text-primary">
             Abbrechen

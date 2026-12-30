@@ -218,8 +218,6 @@ export const SMS_TO_KEY = "eden:sms-to";
 export const MAILBOX_KEY = "eden:mailbox";
 // „Andere Handys" → Anrufen: öffnet in der Telefon-App den Anruf-Dialog
 export const CALL_TO_KEY = "eden:call-to";
-// Längste Mailbox-Nachricht (Zeichen)
-export const VOICEMAIL_MAX = 300;
 // Fotos-App: höchstens so viele auf einmal hochladen bzw. insgesamt auf einem Handy
 export const PHOTOS_PER_UPLOAD = 24;
 export const PHOTOS_MAX = 120;
